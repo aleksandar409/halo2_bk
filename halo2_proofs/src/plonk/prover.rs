@@ -68,6 +68,7 @@ where
     Scheme::Scalar: WithSmallOrderMulGroup<3> + FromUniformBytes<64>,
     Scheme::ParamsProver: Send + Sync,
 {
+    let start = Instant::now();
     #[cfg(feature = "counter")]
     {
         use crate::{FFT_COUNTER, MSM_COUNTER};
@@ -77,6 +78,8 @@ where
         *MSM_COUNTER.lock().unwrap() = BTreeMap::new();
         *FFT_COUNTER.lock().unwrap() = BTreeMap::new();
     }
+    log::info!("counter reset took {:?}", start.elapsed());
+    let start = Instant::now();
 
     if circuits.len() != instances.len() {
         return Err(Error::InvalidInstances);
@@ -87,11 +90,12 @@ where
             return Err(Error::InvalidInstances);
         }
     }
-
+    log::info!("instances check took {:?}", start.elapsed());
     let start = Instant::now();
     // Hash verification key into transcript
     pk.vk.hash_into(transcript)?;
-    log::trace!("Hashing verification key: {:?}", start.elapsed());
+    log::info!("Hashing verification key: {:?}", start.elapsed());
+    let start = Instant::now();
 
     let domain = &pk.vk.domain;
     let mut meta = ConstraintSystem::default();
@@ -99,7 +103,8 @@ where
     let config = ConcreteCircuit::configure_with_params(&mut meta, circuits[0].params());
     #[cfg(not(feature = "circuit-params"))]
     let config = ConcreteCircuit::configure(&mut meta);
-
+    log::info!("config took {:?}", start.elapsed());
+    let start = Instant::now();
     // Selector optimizations cannot be applied here; use the ConstraintSystem
     // from the verification key.
     let meta = &pk.vk.cs;
@@ -108,7 +113,8 @@ where
         pub instance_values: Vec<Polynomial<C::Scalar, LagrangeCoeff>>,
         pub instance_polys: Vec<Polynomial<C::Scalar, Coeff>>,
     }
-
+    log::info!("instance single took {:?}", start.elapsed());
+    let start = Instant::now();
     let instance: Vec<InstanceSingle<Scheme::Curve>> = instances
         .iter()
         .map(|instance| -> Result<InstanceSingle<Scheme::Curve>, Error> {
@@ -164,6 +170,8 @@ where
         })
         .collect::<Result<Vec<_>, _>>()?;
 
+    log::info!("instance single took {:?}", start.elapsed());
+    let start = Instant::now();
     #[derive(Clone)]
     struct AdviceSingle<C: CurveAffine, B: Basis> {
         pub advice_polys: Vec<Polynomial<C::Scalar, B>>,
@@ -315,6 +323,8 @@ where
         }
     }
 
+    log::info!("witness collection took {:?}", start.elapsed());
+    let start = Instant::now();
     let (advice, challenges) = {
         let mut advice = vec![
             AdviceSingle::<Scheme::Curve, LagrangeCoeff> {
@@ -448,6 +458,8 @@ where
         (advice, challenges)
     };
 
+    log::info!("advice collection took {:?}", start.elapsed());
+    let start = Instant::now();
     // Sample theta challenge for keeping lookup columns linearly independent
     let theta: ChallengeTheta<_> = transcript.squeeze_challenge_scalar();
 
@@ -485,7 +497,8 @@ where
             }
         }
     }
-
+    log::info!("lookups collection took {:?}", start.elapsed());
+    let start = Instant::now();
     #[cfg(not(feature = "mv-lookup"))]
     let lookups: Vec<Vec<lookup::prover::Permuted<Scheme::Curve>>> = instance
         .iter()
@@ -520,6 +533,8 @@ where
     // Sample gamma challenge
     let gamma: ChallengeGamma<_> = transcript.squeeze_challenge_scalar();
 
+    log::info!("beta and gamma collection took {:?}", start.elapsed());
+    let start = Instant::now();
     let permutations: Vec<permutation::prover::Committed<Scheme::Curve>> = instance
         .iter()
         .zip(advice.iter())
@@ -540,7 +555,8 @@ where
         .collect::<Result<Vec<_>, _>>()?;
 
     // preallocate the lookups
-
+    log::info!("permutations collection took {:?}", start.elapsed());
+    let start = Instant::now();
     #[cfg(feature = "mv-lookup")]
     let phi_blinds = (0..pk.vk.cs.blinding_factors())
         .map(|_| Scheme::Scalar::random(&mut rng))
@@ -560,6 +576,8 @@ where
             .collect::<Result<Vec<_>, _>>()
     };
 
+    log::info!("commit lookups took {:?}", start.elapsed());
+    let start = Instant::now();
     #[cfg(not(feature = "mv-lookup"))]
     let commit_lookups = || -> Result<Vec<Vec<lookup::prover::Committed<Scheme::Curve>>>, _> {
         lookups
@@ -575,7 +593,8 @@ where
             })
             .collect::<Result<Vec<_>, _>>()
     };
-
+    log::info!("commit lookups took {:?}", start.elapsed());
+    let start = Instant::now();
     let lookups = commit_lookups()?;
 
     #[cfg(feature = "mv-lookup")]
@@ -586,6 +605,8 @@ where
             }
         }
     }
+    log::info!("commit lookups took {:?}", start.elapsed());
+    let start = Instant::now();
 
     let shuffles: Vec<Vec<shuffle::prover::Committed<Scheme::Curve>>> = instance
         .iter()
@@ -620,7 +641,8 @@ where
 
     // Obtain challenge for keeping all separate gates linearly independent
     let y: ChallengeY<_> = transcript.squeeze_challenge_scalar();
-
+    log::info!("y collection took {:?}", start.elapsed());
+    let start = Instant::now();
     let advice: Vec<AdviceSingle<Scheme::Curve, Coeff>> = advice
         .into_iter()
         .map(
@@ -639,6 +661,9 @@ where
         )
         .collect();
 
+    
+    log::info!("h collection took {:?}", start.elapsed());
+    let start = Instant::now();
     let h_poly = pk.ev.evaluate_h(
         pk,
         &advice
@@ -659,6 +684,8 @@ where
         &permutations,
     );
 
+    log::info!("h evaluation took {:?}", start.elapsed());
+    let start = Instant::now();
     let vanishing = vanishing.construct(params, domain, h_poly, &mut rng, transcript)?;
 
     let x: ChallengeX<_> = transcript.squeeze_challenge_scalar();
@@ -685,7 +712,8 @@ where
             }
         }
     }
-
+    log::info!("instance evals took {:?}", start.elapsed());
+    let start = Instant::now();
     // Compute and hash advice evals for each circuit instance
     for advice in advice.iter() {
         // Evaluate polynomials at omega^i x
@@ -705,7 +733,8 @@ where
             transcript.write_scalar(*eval)?;
         }
     }
-
+    log::info!("advice evals took {:?}", start.elapsed());
+    let start = Instant::now();
     // Compute and hash fixed evals (shared across all circuit instances)
     let fixed_evals: Vec<_> = meta
         .fixed_queries
@@ -821,7 +850,7 @@ where
         *MSM_COUNTER.lock().unwrap() = BTreeMap::new();
         *FFT_COUNTER.lock().unwrap() = BTreeMap::new();
     }
-
+    log::info!("counters took {:?}", start.elapsed());
     let prover = P::new(params);
     prover
         .create_proof(rng, transcript, instances)
