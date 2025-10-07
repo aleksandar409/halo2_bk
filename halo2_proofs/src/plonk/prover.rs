@@ -19,15 +19,13 @@ use super::{
     permutation, shuffle, vanishing, ChallengeBeta, ChallengeGamma, ChallengeTheta, ChallengeX,
     ChallengeY, Error, ProvingKey,
 };
-#[cfg(feature = "mv-lookup")]
+// #[cfg(feature = "mv-lookup")]
 use maybe_rayon::iter::{IndexedParallelIterator, ParallelIterator};
 
-#[cfg(not(feature = "mv-lookup"))]
-use super::lookup;
-#[cfg(feature = "mv-lookup")]
+// #[cfg(feature = "mv-lookup")]
 use super::mv_lookup as lookup;
 
-#[cfg(feature = "mv-lookup")]
+// #[cfg(feature = "mv-lookup")]
 use maybe_rayon::iter::{IntoParallelIterator, IntoParallelRefIterator};
 
 use crate::{
@@ -69,32 +67,6 @@ where
     Scheme::Scalar: WithSmallOrderMulGroup<3> + FromUniformBytes<64>,
     Scheme::ParamsProver: Send + Sync,
 {
-    #[cfg(feature = "counter")]
-    log::info!("feature counter is enabled");
-    #[cfg(not(feature = "counter"))]
-    log::info!("feature counter is disabled");
-    #[cfg(feature = "mv-lookup")]
-    log::info!("feature mv-lookup is enabled");
-    #[cfg(not(feature = "mv-lookup"))]
-    log::info!("feature mv-lookup is disabled");
-    #[cfg(feature = "circuit-params")]
-    log::info!("feature circuit-params is enabled");
-    #[cfg(not(feature = "circuit-params"))]
-    log::info!("feature circuit-params is disabled");
-    
-    
-    
-    let start = Instant::now();
-    #[cfg(feature = "counter")]
-    {
-        use crate::{FFT_COUNTER, MSM_COUNTER};
-        use std::collections::BTreeMap;
-
-        // reset counters at the beginning of the prove
-        *MSM_COUNTER.lock().unwrap() = BTreeMap::new();
-        *FFT_COUNTER.lock().unwrap() = BTreeMap::new();
-    }
-    log::info!("counter reset took {:?}", start.elapsed());
     let start = Instant::now();
 
     if circuits.len() != instances.len() {
@@ -117,8 +89,6 @@ where
     let mut meta = ConstraintSystem::default();
     #[cfg(feature = "circuit-params")]
     let config = ConcreteCircuit::configure_with_params(&mut meta, circuits[0].params());
-    #[cfg(not(feature = "circuit-params"))]
-    let config = ConcreteCircuit::configure(&mut meta);
     log::info!("config took {:?}", start.elapsed());
     let start = Instant::now();
     // Selector optimizations cannot be applied here; use the ConstraintSystem
@@ -486,7 +456,7 @@ where
     // Sample theta challenge for keeping lookup columns linearly independent
     let theta: ChallengeTheta<_> = transcript.squeeze_challenge_scalar();
 
-    #[cfg(feature = "mv-lookup")]
+    // #[cfg(feature = "mv-lookup")]
     let lookups: Vec<Vec<lookup::prover::Prepared<Scheme::Curve>>> = instance
         .par_iter()
         .zip(advice.par_iter())
@@ -512,7 +482,7 @@ where
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    #[cfg(feature = "mv-lookup")]
+    // #[cfg(feature = "mv-lookup")]
     {
         for lookups_ in &lookups {
             for lookup in lookups_.iter() {
@@ -522,34 +492,7 @@ where
     }
     log::info!("lookups collection took {:?}", start.elapsed());
     let start = Instant::now();
-    #[cfg(not(feature = "mv-lookup"))]
-    let lookups: Vec<Vec<lookup::prover::Permuted<Scheme::Curve>>> = instance
-        .iter()
-        .zip(advice.iter())
-        .map(|(instance, advice)| -> Result<Vec<_>, Error> {
-            // Construct and commit to permuted values for each lookup
-            pk.vk
-                .cs
-                .lookups
-                .iter()
-                .map(|lookup| {
-                    lookup.commit_permuted(
-                        pk,
-                        params,
-                        domain,
-                        theta,
-                        &advice.advice_polys,
-                        &pk.fixed_values,
-                        &instance.instance_values,
-                        &challenges,
-                        &mut rng,
-                        transcript,
-                    )
-                })
-                .collect()
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-
+    
     // Sample beta challenge
     let beta: ChallengeBeta<_> = transcript.squeeze_challenge_scalar();
 
@@ -583,12 +526,12 @@ where
     log::info!("permutations count: {}", permutations.len());
     
     let start = Instant::now();
-    #[cfg(feature = "mv-lookup")]
+    // #[cfg(feature = "mv-lookup")]
     let phi_blinds = (0..pk.vk.cs.blinding_factors())
         .map(|_| Scheme::Scalar::random(&mut rng))
         .collect::<Vec<_>>();
 
-    #[cfg(feature = "mv-lookup")]
+    // #[cfg(feature = "mv-lookup")]
     let commit_lookups = || -> Result<Vec<Vec<lookup::prover::Committed<Scheme::Curve>>>, _> {
         lookups
             .into_par_iter()
@@ -604,26 +547,9 @@ where
 
     log::info!("commit lookups took {:?}", start.elapsed());
     let start = Instant::now();
-    #[cfg(not(feature = "mv-lookup"))]
-    let commit_lookups = || -> Result<Vec<Vec<lookup::prover::Committed<Scheme::Curve>>>, _> {
-        lookups
-            .into_iter()
-            .map(|lookups| -> Result<Vec<_>, _> {
-                // Construct and commit to products for each lookup
-                lookups
-                    .into_iter()
-                    .map(|lookup| {
-                        lookup.commit_product(pk, params, beta, gamma, &mut rng, transcript)
-                    })
-                    .collect::<Result<Vec<_>, _>>()
-            })
-            .collect::<Result<Vec<_>, _>>()
-    };
-    log::info!("commit lookups took {:?}", start.elapsed());
-    let start = Instant::now();
     let lookups = commit_lookups()?;
 
-    #[cfg(feature = "mv-lookup")]
+    // #[cfg(feature = "mv-lookup")]
     {
         for lookups_ in &lookups {
             for lookup in lookups_.iter() {
@@ -794,9 +720,7 @@ where
             lookups
                 .into_iter()
                 .map(|p| {
-                    #[cfg(not(feature = "mv-lookup"))]
-                    let res = { p.evaluate(pk, x, transcript) };
-                    #[cfg(feature = "mv-lookup")]
+                    // #[cfg(feature = "mv-lookup")]
                     let res = { p.evaluate(&pk.vk, x, transcript) };
                     res
                 })
@@ -865,17 +789,6 @@ where
         // We query the h(X) polynomial at x
         .chain(vanishing.open(x));
 
-    #[cfg(feature = "counter")]
-    {
-        use crate::{FFT_COUNTER, MSM_COUNTER};
-        use std::collections::BTreeMap;
-        log::debug!("MSM_COUNTER: {:?}", MSM_COUNTER.lock().unwrap());
-        log::debug!("FFT_COUNTER: {:?}", *FFT_COUNTER.lock().unwrap());
-
-        // reset counters at the end of the proving
-        *MSM_COUNTER.lock().unwrap() = BTreeMap::new();
-        *FFT_COUNTER.lock().unwrap() = BTreeMap::new();
-    }
     log::info!("counters took {:?}", start.elapsed());
     let prover = P::new(params);
     log::info!("About to create proof");
