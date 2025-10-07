@@ -572,7 +572,7 @@ where
                 let sample_size = std::cmp::min(10, poly_coeffs.len());
                 log::info!("    Product poly coefficients (first {}): {:?}", 
                           sample_size, 
-                          &poly_coeffs[..sample_size]);
+                          &poly_coeffs[0..sample_size]);
             }
             
             // Log first few coset values
@@ -581,7 +581,7 @@ where
                 let sample_size = std::cmp::min(10, coset_vals.len());
                 log::info!("    Coset values (first {}): {:?}", 
                           sample_size, 
-                          &coset_vals[..sample_size]);
+                          &coset_vals[0..sample_size]);
             }
         }
     }
