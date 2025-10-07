@@ -168,9 +168,11 @@ where
         // Guard is updated with new msm contributions
         let guard = f(self.msm)?;
         let msm = guard.msm_accumulator;
+        log::info!("MSM accumulator check result: {}", msm.check());
         if msm.check() {
             Ok(())
         } else {
+            log::error!("MSM accumulator check failed - constraint system not satisfied");
             Err(Error::ConstraintSystemFailure)
         }
     }

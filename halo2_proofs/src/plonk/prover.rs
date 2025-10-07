@@ -324,6 +324,10 @@ where
     }
 
     log::info!("witness collection took {:?}", start.elapsed());
+    log::info!("Witness collection completed. Number of instances: {}", instances.len());
+    for (i, instance) in instances.iter().enumerate() {
+        log::info!("Witness instance[{}]: {} values", i, instance.len());
+    }
     let start = Instant::now();
     let (advice, challenges) = {
         let mut advice = vec![
@@ -881,9 +885,19 @@ where
     }
     log::info!("counters took {:?}", start.elapsed());
     let prover = P::new(params);
+    log::info!("About to create proof with {} instances", instances.len());
+    for (i, instance) in instances.iter().enumerate() {
+        log::info!("Instance[{}]: {} values", i, instance.len());
+        if instance.len() > 0 {
+            log::info!("  First few values: {:?}", &instance[0..std::cmp::min(5, instance.len())]);
+        }
+    }
     prover
         .create_proof(rng, transcript, instances)
-        .map_err(|_| Error::ConstraintSystemFailure)
+        .map_err(|e| {
+            log::error!("Proof creation failed: {:?}", e);
+            Error::ConstraintSystemFailure
+        })
 }
 
 #[test]
