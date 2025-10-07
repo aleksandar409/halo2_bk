@@ -1,0 +1,76 @@
+./ezkl_11 prove --witness witness.json --compiled-circuit model.compiled --pk-path pk.key --proof-path proof.json
+[*] [2025-10-07 03:41:58:473, ezkl::execute] - Running with ICICLE GPU
+[WARNING] Defaulting to Ingonyama icicle-cuda-license-server at `5053@license.icicle.ingonyama.com`. For more information about icicle-cuda-license, please contact support@ingonyama.com.
+[INFO] ICICLE backend loaded from $ICICLE_BACKEND_INSTALL_DIR=/opt/icicle/lib/backend/cuda
+Setting device CUDA
+[*] [2025-10-07 03:41:59:207, ezkl::execute] - GPU warmed :)
+[W] [2025-10-07 03:41:59:211, ezkl] - Artifact version is 0.0.0, skipping version check
+[*] [2025-10-07 03:41:59:211, ezkl::execute] - timing: witness_load=3.777795ms
+[*] [2025-10-07 03:41:59:211, ezkl::graph] - Starting GraphCircuit::load for path: model.compiled
+[*] [2025-10-07 03:41:59:211, ezkl::graph] - Opening file: model.compiled
+[*] [2025-10-07 03:41:59:211, ezkl::graph] - File size: 94694 bytes
+[*] [2025-10-07 03:41:59:211, ezkl::graph] - Created BufReader with capacity: 8000
+[*] [2025-10-07 03:41:59:211, ezkl::graph] - Starting bincode deserialization...
+[*] [2025-10-07 03:41:59:212, ezkl::graph] - Bincode deserialization completed successfully
+[*] [2025-10-07 03:41:59:212, ezkl::graph] - Checking version compatibility. Artifact version: 22.0.1
+[W] [2025-10-07 03:41:59:212, ezkl] - Compiled source version is not guaranteed to match artifact version
+[*] [2025-10-07 03:41:59:212, ezkl::graph] - Version check completed
+[*] [2025-10-07 03:41:59:212, ezkl::graph] - GraphCircuit::load completed successfully
+[*] [2025-10-07 03:41:59:212, ezkl::graph] - Loaded circuit with 22.0.1 settings and witness data
+[*] [2025-10-07 03:42:40:218, ezkl::pfsys] - loaded proving key in 41.004992437s
+[*] [2025-10-07 03:42:40:218, ezkl::execute] - [CLI PROVE] Loading SRS: srs_path=None, logrows=21, commitment=KZG, strategy=Single, transcript=EVM
+[*] [2025-10-07 03:42:40:218, ezkl::execute] - [SRS] Resolved SRS path: "/root/.ezkl/srs/kzg21.srs" (logrows=21, commitment=KZG)
+[*] [2025-10-07 03:42:40:690, ezkl::execute] - [SRS] Loaded SRS: k=21, n=2097152
+[*] [2025-10-07 03:42:40:690, ezkl::execute] - [CLI PROVE] SRS loaded successfully: k=21, n=2097152
+[*] [2025-10-07 03:42:40:690, ezkl::execute] - [CLI PROVE] PK vk: num_instance_columns=1
+[*] [2025-10-07 03:42:40:690, ezkl::execute] - [CLI PROVE] Circuit settings: logrows=21, commitment=Some(KZG)
+[*] [2025-10-07 03:42:40:690, ezkl::execute] - [CLI PROVE] Circuit input_visibility: Public
+[*] [2025-10-07 03:42:40:690, ezkl::execute] - [CLI PROVE] Circuit output_visibility: Public
+[*] [2025-10-07 03:42:40:690, ezkl::execute] - [CLI PROVE] Circuit param_visibility: Fixed
+[E] [2025-10-07 03:42:40:690, ezkl::graph] - num_blinding_factors not set
+[W] [2025-10-07 03:42:40:690, ezkl::graph] - using default available_col_size
+[*] [2025-10-07 03:42:40:690, ezkl::execute] - [CLI PROVE] Circuit available_col_size: 2097146
+[*] [2025-10-07 03:42:40:690, ezkl::execute] - [CLI PROVE] Circuit module_requires_fixed: false
+[*] [2025-10-07 03:42:40:690, ezkl::execute] - [CLI PROVE] Circuit requires_dynamic_lookup: false
+[*] [2025-10-07 03:42:40:690, ezkl::execute] - [CLI PROVE] Circuit requires_shuffle: false
+[*] [2025-10-07 03:42:40:690, ezkl::execute] - [CLI PROVE] Circuit module_requires_polycommit: false
+[*] [2025-10-07 03:42:40:690, ezkl::pfsys] - proof started...
+[*] [2025-10-07 03:42:40:690, halo2_proofs::plonk::prover] - counter reset took 54ns
+[*] [2025-10-07 03:42:40:690, halo2_proofs::plonk::prover] - instances check took 35ns
+[*] [2025-10-07 03:42:40:690, halo2_proofs::plonk::prover] - Hashing verification key: 385ns
+[*] [2025-10-07 03:42:40:690, halo2_proofs::plonk::prover] - config took 65.856µs
+[*] [2025-10-07 03:42:40:690, halo2_proofs::plonk::prover] - instance single took 34ns
+[*] [2025-10-07 03:42:40:723, halo2_proofs::plonk::prover] - instance single took 32.797883ms
+[*] [2025-10-07 03:42:40:723, halo2_proofs::plonk::prover] - witness collection took 35ns
+[*] [2025-10-07 03:42:45:883, halo2_proofs::plonk::prover] - advice collection took 5.159887883s
+[*] [2025-10-07 03:42:46:866, halo2_proofs::plonk::prover] - lookups collection took 982.940251ms
+[*] [2025-10-07 03:42:46:866, halo2_proofs::plonk::prover] - beta and gamma collection took 16.823µs
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] - permutations collection took 2.00390587s
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] - permutations count: 1
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] - === PERMUTATION[0] DETAILS ===
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -   Number of sets: 3
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -   --- SET[0] ---
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -     Product poly length: 2097152
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -     Coset length: 8388608
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -     Product poly coefficients (first 10): [0x16804419344b9a4742d15585a7dce0ab8421ad74402ecff1ca78cd4f71a560ab, 0x2629d462c498fa86ce6e13c7edff6339f8aab1dd790cf385762fc55771d725b5, 0x21114e2659d6f5f88c11dce8b0cd199179b367261c6f90e6d5b647be5845f4cc, 0x25f62063ee0072f5d5024692b30136bc778a087c575a7c56a853da59cf500f6c, 0x175bd6889225e6efac44c2294ab21d0f66df36761d2e8758f9a2db9a9497d0ec, 0x09212d5ab8b115f344de3176622af0bff1276ddfce9af599ea2bd3680a40c212, 0x05646453b1b09678a828c78a5933df729f733ec544a7e6c5c5b9314bcd2ff4af, 0x0fbfa5dd9535546f15c94c51135ed4f56ef7099bc273d05fa0b3f8018fe7fb93, 0x23dff002fb4b351e88dd6b3335d4b80175815cc73c264406e1b558c7450956f7, 0x03bbeeaa18f6ce6c9a41c77b2a031390d02935fdd38bdfd0801639a19c04c881]
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -     Coset values (first 10): [0x01c5d24d5237ea222af0ca960657f9e7fe6f319cde4593e1a8edba0019e2885f, 0x09cfd70cd4ff7119809ae9f8743dd60aad72d42755c562dc3b7b7cdc32360557, 0x026997e55749c0b1710cd2d1f39260dff4fe359eb37b259396e1d7782ff75e12, 0x1cb8e75b11cfc6c6ab64f7f2cdfd71a0291f803b3345c56d68bfe7d60f35a91f, 0x24f8ff82597b48150af0d6d460673189a2c93941db492e8505857af5163b3483, 0x2c09396c9e5e228e7700518e529986aeb2759db5d530b571d7ed55dd228d3b32, 0x0d5248ea58dd4bbdc88c00a6835ea3c47a9b48748f81242e90fcfff571f87841, 0x1af80efe4c2aeb98db77f8f1c4ef4a07ca298d9d8a57bbd816e1c1e9d64fabf1, 0x1247758e11dafdf00ee661d83d00f709fc6b6ea61a2db72608e032c6b6b674ca, 0x0616aa469a615f769ab67c57e3c0a33217249228cc7a17e0e57297471a2ee809]
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -   --- SET[1] ---
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -     Product poly length: 2097152
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -     Coset length: 8388608
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -     Product poly coefficients (first 10): [0x1e25b8af3cf616481a35bfaaaf958470c1fa834a584a71b076e81d4b8521bb6d, 0x2e7e7846fd17786fef29361abcb57df4b931ba8b32c8a870785cdec42e36e784, 0x21d6f47c7e6bab1f44a633b77e00f6130cdb9570b36fa7c98b6b9672773e4176, 0x2abd9437aa3a387d4b47cc7bcd8a9d45ac9778c003371c8ec25b1d5ffc44c189, 0x1cc2853755433354a49fb4fa52d87570df6cce5ad1ed0b82ff3aa0e907f931d2, 0x10090a798f592e8b02ccbb42352721e85199bf36d459ee876ee89453df4ab2c3, 0x19756ce3dc8bbd3623531da26bfaa04a9f778d8d86a6dc4693a361ad81261cd7, 0x22d20f32b77e2049587686a5de0c5ee05d6849a3ebfecf2ab1b7b05fcfae5262, 0x19d73d5feb91eaaa28a7ac1217090b6a020ed54513ed9dc22047a0ccdfc0724c, 0x0b3b6744515d7634063c03c132852b5bcebde41642b27c06d1a903e85afc430f]
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -     Coset values (first 10): [0x1199090f0b37d33687b06f95ea7fbeb258d0f726b3a1720ac232c30d2f99fcc3, 0x2a4037884239074b3f6bc3c20a325bf436a98977e204518985dfa4d9b0806f61, 0x1bbdfa371414988b6081b05387d8d3a30f8996cc0861416092533398b3824af6, 0x20e3b58b0176b516787930781ece6e4d540f47c724105f649d980a03cddd09aa, 0x2827e2f724f508f82dfbda1727c86ecc246671c10e85e890e623f2c3921dc362, 0x10087f16b28232e8ff810154b4605084909f61d09d97f43435b77bb06f305c24, 0x15c882f248581753da527de86c762ed1b9c6d7b63683411bb64a8f0ff18e1a2d, 0x1652d6b0c2b780c3fcb89733dd74804cef50efd9896e6fad931f737c74cd5a95, 0x023906656c216b31c97026be8ed9ce0fde9964a4f2d00d8e49bae16c97b44f2e, 0x0ec4bcbed8d55c9db85a2296ae17c7d15617b1ff758cea6d180608515a1fdef4]
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -   --- SET[2] ---
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -     Product poly length: 2097152
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -     Coset length: 8388608
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -     Product poly coefficients (first 10): [0x0e4547bb1e3c135aad5539db7620b4020d234233d854b0749959af4562a96a3d, 0x1d656340b47cdfda8c910de67f1886c07c2167d450fb015216d88405f055b431, 0x07ac010ef157cb9f97032d6a9ad27c90fe17e1d8d8b42d78954d5a554dc465e0, 0x23ba0585d50a8c148b3da29fac310768458802d2618a0d8755f390e8c643aa16, 0x1256a13248d726d88b5f14129e38c6a2aca0b3f643ca5847518e9dc2cf572583, 0x0d74c1896dac1a46e6f90e1219df5b0e037ea2b2b204b43f311456fadcbd4d8e, 0x1e06e0b8229a9a10a2e1e84a8eb1d56132e3da67fc62875480c5562438182198, 0x17f6babdaf85e65112ab6c04d0f01d49ba78ef5dd24897edca095f836ca1bf3b, 0x1274f2670d74b467ae85b9916e7e377232b470beff65975c5c5647a89a2c105c, 0x0aa5fa5166981b1b1cdb53ccb02364a78cfac282787e4af01d1956ea82b0d8af]
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] -     Coset values (first 10): [0x24bc8421137ee9cad0b1e304020e20054fdb9736b81941c8025494bd2acf1f67, 0x136b6822b2222240dd7635de1087640d1fdcb6d94e1e883ac4727c188eb97215, 0x2bb54a18a7606eb1a0bd3cf52f4735d703a7c5a525bedd03c04bc1c374c79e22, 0x0f478580a094990ce2e28a2ef60e28e4c21c858cad3014f8ce1dce04506c5999, 0x12acce0540461ccaed7cedae48e7612157de1c080a447aeec85645dc73c90501, 0x2c0f704dbb8488543791bb82e7da63ed4f7875592a15f1f3171e9d40b44d1441, 0x1b731ca00f7cfba21c2968e0b57733a9d7d96d11605adb830ba6e1d039ad4589, 0x1b9596f1ab4c9e05640c0f7da772b584123cc1a01e2e6516da1cd0fd9d7699ea, 0x2854a4eb6544038c906581b63e371e113b4b0c4514144c9a89bc7291ea3f3dca, 0x0efdcca3151b460f75215c995852be07a5ee3c58b149e15aa663977ceefc3b6b]
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] - commit lookups took 5.75µs
+[*] [2025-10-07 03:42:48:870, halo2_proofs::plonk::prover] - commit lookups took 34ns
+[*] [2025-10-07 03:42:51:062, halo2_proofs::plonk::prover] - commit lookups took 2.192020885s
+[*] [2025-10-07 03:42:51:169, halo2_proofs::plonk::prover] - y collection took 106.621313ms
+[*] [2025-10-07 03:42:51:380, halo2_proofs::plonk::prover] - h collection took 210.562499ms
+[*] [2025-10-07 03:43:00:298, halo2_proofs::plonk::prover] - h evaluation took 8.918730968s
+[*] [2025-10-07 03:43:00:815, halo2_proofs::plonk::prover] - instance evals took 517.070763ms
+[*] [2025-10-07 03:43:00:885, halo2_proofs::plonk::prover] - advice evals took 69.188121ms
+[*] [2025-10-07 03:43:01:307, halo2_proofs::plonk::prover] - counters took 421.76918ms
+[*] [2025-10-07 03:43:06:924, ezkl] - succeeded

@@ -564,34 +564,7 @@ where
     // preallocate the lookups
     log::info!("permutations collection took {:?}", start.elapsed());
     log::info!("permutations count: {}", permutations.len());
-    for (i, perm) in permutations.iter().enumerate() {
-        log::info!("=== PERMUTATION[{}] DETAILS ===", i);
-        log::info!("  Number of sets: {}", perm.sets.len());
-        
-        for (j, set) in perm.sets.iter().enumerate() {
-            log::info!("  --- SET[{}] ---", j);
-            log::info!("    Product poly length: {}", set.permutation_product_poly.len());
-            log::info!("    Coset length: {}", set.permutation_product_coset.len());
-            
-            // Log first few coefficients of the polynomial
-            let poly_coeffs = &set.permutation_product_poly;
-            if poly_coeffs.len() > 0 {
-                let sample_size = std::cmp::min(10, poly_coeffs.len());
-                log::info!("    Product poly coefficients (first {}): {:?}", 
-                          sample_size, 
-                          &poly_coeffs[0..sample_size]);
-            }
-            
-            // Log first few coset values
-            let coset_vals = &set.permutation_product_coset;
-            if coset_vals.len() > 0 {
-                let sample_size = std::cmp::min(10, coset_vals.len());
-                log::info!("    Coset values (first {}): {:?}", 
-                          sample_size, 
-                          &coset_vals[0..sample_size]);
-            }
-        }
-    }
+    
     let start = Instant::now();
     #[cfg(feature = "mv-lookup")]
     let phi_blinds = (0..pk.vk.cs.blinding_factors())
