@@ -556,6 +556,7 @@ where
 
     // preallocate the lookups
     log::info!("permutations collection took {:?}", start.elapsed());
+    log::info!("permutations: {:?}", permutations);
     let start = Instant::now();
     #[cfg(feature = "mv-lookup")]
     let phi_blinds = (0..pk.vk.cs.blinding_factors())
