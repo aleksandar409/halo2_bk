@@ -327,6 +327,9 @@ where
     log::info!("Witness collection completed. Number of instances: {}", instances.len());
     for (i, instance) in instances.iter().enumerate() {
         log::info!("Witness instance[{}]: {} values", i, instance.len());
+        if instance.len() > 0 && instance[0].len() > 0 {
+            log::info!("  First few values: {:?}", &instance[0][0..std::cmp::min(5, instance[0].len())]);
+        }
     }
     let start = Instant::now();
     let (advice, challenges) = {
@@ -885,13 +888,7 @@ where
     }
     log::info!("counters took {:?}", start.elapsed());
     let prover = P::new(params);
-    log::info!("About to create proof with {} instances", instances.len());
-    for (i, instance) in instances.iter().enumerate() {
-        log::info!("Instance[{}]: {} values", i, instance.len());
-        if instance.len() > 0 {
-            log::info!("  First few values: {:?}", &instance[0..std::cmp::min(5, instance.len())]);
-        }
-    }
+    log::info!("About to create proof");
     prover
         .create_proof(rng, transcript, instances)
         .map_err(|e| {
