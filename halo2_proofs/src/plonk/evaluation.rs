@@ -619,6 +619,14 @@ impl<C: CurveAffine> Evaluator<C> {
                 }
             }
 
+
+            #[cfg(feature = "mv-lookup")]
+            log::info!("mv-lookup is enabled");
+            #[cfg(not(feature = "mv-lookup"))]
+            log::info!("mv-lookup is disabled");
+            #[cfg(all(not(feature = "mv-lookup"), feature = "precompute-coset"))]
+            log::info!("precompute-coset is enabled");
+
             // Merged Lookups section
             #[cfg(feature = "mv-lookup")]
             {

@@ -69,6 +69,21 @@ where
     Scheme::Scalar: WithSmallOrderMulGroup<3> + FromUniformBytes<64>,
     Scheme::ParamsProver: Send + Sync,
 {
+    #[cfg(feature = "counter")]
+    log::info!("feature counter is enabled");
+    #[cfg(not(feature = "counter"))]
+    log::info!("feature counter is disabled");
+    #[cfg(feature = "mv-lookup")]
+    log::info!("feature mv-lookup is enabled");
+    #[cfg(not(feature = "mv-lookup"))]
+    log::info!("feature mv-lookup is disabled");
+    #[cfg(feature = "circuit-params")]
+    log::info!("feature circuit-params is enabled");
+    #[cfg(not(feature = "circuit-params"))]
+    log::info!("feature circuit-params is disabled");
+    
+    
+    
     let start = Instant::now();
     #[cfg(feature = "counter")]
     {
