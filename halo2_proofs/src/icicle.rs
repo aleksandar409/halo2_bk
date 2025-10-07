@@ -32,9 +32,9 @@ pub fn try_load_and_set_backend_device_second(device_type: &str) {
         icicle_runtime::runtime::load_backend_from_env_or_second().unwrap();
     }
     println!("Setting device {}", device_type);
-    // let device = icicle_runtime::Device::new(device_type, 0 /* =device_id*/);
-    // set_device(&device).unwrap();
-    // set_default_device(&device).unwrap();
+    let device = icicle_runtime::Device::new(device_type, 0 /* =device_id*/);
+    set_device(&device).unwrap();
+    set_default_device(&device).unwrap();
 }
 
 /// should use cpu for fft
