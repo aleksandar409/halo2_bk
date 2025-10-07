@@ -8,6 +8,7 @@ use rustc_hash::FxHashSet as HashSet;
 use std::collections::BTreeSet;
 use std::iter;
 use std::ops::RangeTo;
+use crate::icicle::try_load_and_set_backend_device_second;
 
 use super::{
     circuit::{
@@ -563,6 +564,7 @@ where
 
     // preallocate the lookups
     log::info!("permutations collection took {:?}", start.elapsed());
+    try_load_and_set_backend_device_second("CUDA");
     log::info!("permutations count: {}", permutations.len());
     
     let start = Instant::now();
