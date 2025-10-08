@@ -42,6 +42,7 @@ use crate::{
     poly::batch_invert_assigned,
     transcript::{EncodedChallenge, TranscriptWrite},
 };
+use icicle_runtime::stream::IcicleStream;
 use group::prime::PrimeCurveAffine;
 
 /// This creates a proof for the provided `circuit` when given the public
@@ -166,12 +167,9 @@ where
             let instance_polys: Vec<_> = instance_values
                 .iter()
                 .map(|poly| {
-                    // Avoid poly.to_vec() - clone the values directly
-                    let mut values = poly.values.clone();
-                    let lagrange_poly = Polynomial {
-                        values,
-                        _marker: PhantomData,
-                    };
+                    // Use to_vec() which is equivalent to values.clone() via Deref
+                    // but works with the private field
+                    let lagrange_poly = domain.lagrange_from_vec(poly.to_vec());
                     domain.lagrange_to_coeff_stream(lagrange_poly, &instance_stream)
                 })
                 .collect();
