@@ -136,10 +136,8 @@ where
                     }
                 }
                 
-                instance_values.push(Polynomial {
-                    values: poly_values,
-                    _marker: PhantomData,
-                });
+                // Use public API to create polynomial
+                instance_values.push(domain.lagrange_from_vec(poly_values));
             }
 
             if P::QUERY_INSTANCE {
