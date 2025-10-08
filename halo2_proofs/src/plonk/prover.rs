@@ -105,7 +105,7 @@ where
     let start = Instant::now();
     
     // OPTIMIZATION: Create a shared IcicleStream for all FFT operations
-    let instance_stream = IcicleStream::create().unwrap();
+    let mut instance_stream = IcicleStream::create().unwrap();
     
     let instance: Vec<InstanceSingle<Scheme::Curve>> = instances
         .iter()
