@@ -522,7 +522,7 @@ where
 
     // preallocate the lookups
     log::info!("permutations collection took {:?}", start.elapsed());
-    try_load_and_set_backend_device_second("CUDA");
+    // try_load_and_set_backend_device_second("CUDA");
     log::info!("permutations count: {}", permutations.len());
     
     let start = Instant::now();
