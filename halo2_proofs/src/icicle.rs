@@ -27,15 +27,15 @@ pub fn try_load_and_set_backend_device(device_type: &str) {
 }
 
 /// load second cpu or cuda backend
-pub fn try_load_and_set_backend_device_second(device_type: &str) {
-    if device_type != "CPU" {
-        icicle_runtime::runtime::load_backend_from_env_or_second().unwrap();
-    }
-    println!("Setting device {}", device_type);
-    let device = icicle_runtime::Device::new(device_type, 0 /* =device_id*/);
-    set_device(&device).unwrap();
-    set_default_device(&device).unwrap();
-}
+// pub fn try_load_and_set_backend_device_second(device_type: &str) {
+//     if device_type != "CPU" {
+//         icicle_runtime::runtime::load_backend_from_env_or_second().unwrap();
+//     }
+//     println!("Setting device {}", device_type);
+//     let device = icicle_runtime::Device::new(device_type, 0 /* =device_id*/);
+//     set_device(&device).unwrap();
+//     set_default_device(&device).unwrap();
+// }
 
 /// should use cpu for fft
 pub fn should_use_cpu_fft(size: usize) -> bool {
