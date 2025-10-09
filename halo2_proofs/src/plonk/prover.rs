@@ -7,7 +7,6 @@ use rustc_hash::FxHashMap as HashMap;
 use rustc_hash::FxHashSet as HashSet;
 use std::collections::BTreeSet;
 use std::iter;
-use std::marker::PhantomData;
 use std::ops::RangeTo;
 // use crate::icicle::try_load_and_set_backend_device_second;
 
@@ -42,7 +41,6 @@ use crate::{
     poly::batch_invert_assigned,
     transcript::{EncodedChallenge, TranscriptWrite},
 };
-use icicle_runtime::stream::IcicleStream;
 use group::prime::PrimeCurveAffine;
 
 /// This creates a proof for the provided `circuit` when given the public
@@ -103,50 +101,32 @@ where
     }
     log::info!("instance single took {:?}", start.elapsed());
     let start = Instant::now();
-    
-    // OPTIMIZATION: Create a shared IcicleStream for all FFT operations
-    let mut instance_stream = IcicleStream::create().unwrap();
-    
     let instance: Vec<InstanceSingle<Scheme::Curve>> = instances
         .iter()
         .map(|instance| -> Result<InstanceSingle<Scheme::Curve>, Error> {
-            let n = params.n() as usize;
-            let blinding_factors = meta.blinding_factors();
-            
-            // OPTIMIZATION 1: Pre-allocate all instance_values at once
-            let mut instance_values = Vec::with_capacity(instance.len());
-            
-            for values in instance.iter() {
-                // OPTIMIZATION 2: Use with_capacity and avoid empty_lagrange()
-                let mut poly_values = Vec::with_capacity(n);
-                
-                if values.len() > (n - (blinding_factors + 1)) {
-                    return Err(Error::InstanceTooLarge);
-                }
-                
-                // Copy values directly
-                poly_values.extend_from_slice(values);
-                
-                // Fill remaining with zeros
-                poly_values.resize(n, Scheme::Scalar::ZERO);
-                
-                if !P::QUERY_INSTANCE {
-                    for value in values.iter() {
-                        transcript.common_scalar(*value)?;
+            let instance_values = instance
+                .iter()
+                .map(|values| {
+                    let mut poly = domain.empty_lagrange();
+                    assert_eq!(poly.len(), params.n() as usize);
+                    if values.len() > (poly.len() - (meta.blinding_factors() + 1)) {
+                        return Err(Error::InstanceTooLarge);
                     }
-                }
-                
-                // Use public API to create polynomial
-                instance_values.push(domain.lagrange_from_vec(poly_values));
-            }
+                    for (poly, value) in poly.iter_mut().zip(values.iter()) {
+                        if !P::QUERY_INSTANCE {
+                            transcript.common_scalar(*value)?;
+                        }
+                        *poly = *value;
+                    }
+                    Ok(poly)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
 
             if P::QUERY_INSTANCE {
-                // OPTIMIZATION 3: Use shared stream for all commitments
                 let instance_commitments_projective: Vec<_> = instance_values
                     .iter()
-                    .map(|poly| params.commit_lagrange_with_stream(poly, Blind::default(), &instance_stream))
+                    .map(|poly| params.commit_lagrange(poly, Blind::default()))
                     .collect();
-                    
                 let mut instance_commitments =
                     vec![Scheme::Curve::identity(); instance_commitments_projective.len()];
                 <Scheme::Curve as CurveAffine>::CurveExt::batch_normalize(
@@ -161,14 +141,11 @@ where
                 }
             }
 
-            // OPTIMIZATION 4: Use shared stream for FFT and avoid unnecessary copy
             let instance_polys: Vec<_> = instance_values
                 .iter()
                 .map(|poly| {
-                    // Use to_vec() which is equivalent to values.clone() via Deref
-                    // but works with the private field
-                    let lagrange_poly = domain.lagrange_from_vec(poly.to_vec());
-                    domain.lagrange_to_coeff_stream(lagrange_poly, &instance_stream)
+                    let lagrange_vec = domain.lagrange_from_vec(poly.to_vec());
+                    domain.lagrange_to_coeff(lagrange_vec)
                 })
                 .collect();
 
@@ -178,10 +155,6 @@ where
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    
-    // Synchronize and cleanup the stream
-    instance_stream.synchronize().unwrap();
-    instance_stream.destroy().unwrap();
 
     log::info!("instance single took {:?}", start.elapsed());
     let start = Instant::now();
