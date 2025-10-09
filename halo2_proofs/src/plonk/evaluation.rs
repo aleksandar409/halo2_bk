@@ -370,33 +370,26 @@ impl<C: CurveAffine> Evaluator<C> {
             .zip(shuffles.iter())
             .zip(permutations.iter())
         {
+            // OPTIMIZATION: Create shared stream for both instance and advice processing
+            let mut h_eval_stream = IcicleStream::create().unwrap();
+            
             let (instance, advice) = join(
                 || {
-                    // OPTIMIZATION: Create one stream per parallel thread instead of per polynomial
-                    let mut stream = IcicleStream::create().unwrap();
                     let instance: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = instance
                         .par_iter()
                         .map(|poly| {
-                            domain.coeff_to_extended(poly, &stream)
+                            domain.coeff_to_extended(poly, &h_eval_stream)
                         })
                         .collect();
-                    
-                    stream.synchronize().unwrap();
-                    stream.destroy().unwrap();
                     instance
                 },
                 || {
-                    // OPTIMIZATION: Create one stream per parallel thread instead of per polynomial
-                    let mut stream = IcicleStream::create().unwrap();
                     let advice: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = advice
                         .par_iter()
                         .map(|poly| {
-                            domain.coeff_to_extended(poly, &stream)
+                            domain.coeff_to_extended(poly, &h_eval_stream)
                         })
                         .collect();
-                    
-                    stream.synchronize().unwrap();
-                    stream.destroy().unwrap();
                     advice
                 },
             );
@@ -469,7 +462,7 @@ impl<C: CurveAffine> Evaluator<C> {
                     horner_value_types.len() as u32
                 );
     
-                let mut d_result = DeviceVec::device_malloc_async(values.len(), &IcicleStream::default()).unwrap();
+                let mut d_result = DeviceVec::device_malloc_async(values.len(), &h_eval_stream).unwrap();
     
                 let mut cfg = GateOpsConfig::default();
                 cfg.is_fixed_on_device = true;
@@ -488,7 +481,7 @@ impl<C: CurveAffine> Evaluator<C> {
                 .unwrap();
     
     
-                let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_result, &IcicleStream::default());
+                let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_result, &h_eval_stream);
     
                 values =  Polynomial::from_vec(halo2_result);
             }
@@ -992,6 +985,10 @@ impl<C: CurveAffine> Evaluator<C> {
                     });
                 }
             }
+            
+            // Cleanup the shared stream
+            h_eval_stream.synchronize().unwrap();
+            h_eval_stream.destroy().unwrap();
         }
         values
     }
