@@ -24,6 +24,8 @@ use std::io;
 use std::marker::PhantomData;
 use std::ops::MulAssign;
 
+use instant::Instant;
+
 fn div_by_vanishing<F: Field>(poly: Polynomial<F, Coeff>, roots: &[F]) -> Vec<F> {
     let poly = roots
         .iter()
