@@ -372,33 +372,31 @@ impl<C: CurveAffine> Evaluator<C> {
         {
             let (instance, advice) = join(
                 || {
+                    // OPTIMIZATION: Create one stream per parallel thread instead of per polynomial
+                    let mut stream = IcicleStream::create().unwrap();
                     let instance: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = instance
                         .par_iter()
                         .map(|poly| {
-                            let mut stream = IcicleStream::create().unwrap();
-                            let result = domain.coeff_to_extended(poly, &stream);
-                            stream.synchronize().unwrap();
-                            stream.destroy().unwrap();
-
-                            result
+                            domain.coeff_to_extended(poly, &stream)
                         })
                         .collect();
-
+                    
+                    stream.synchronize().unwrap();
+                    stream.destroy().unwrap();
                     instance
                 },
                 || {
+                    // OPTIMIZATION: Create one stream per parallel thread instead of per polynomial
+                    let mut stream = IcicleStream::create().unwrap();
                     let advice: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = advice
                         .par_iter()
                         .map(|poly| {
-                            let mut stream = IcicleStream::create().unwrap();
-                            let result = domain.coeff_to_extended(poly, &stream);
-                            stream.synchronize().unwrap();
-                            stream.destroy().unwrap();
-
-                            result
+                            domain.coeff_to_extended(poly, &stream)
                         })
                         .collect();
-
+                    
+                    stream.synchronize().unwrap();
+                    stream.destroy().unwrap();
                     advice
                 },
             );
