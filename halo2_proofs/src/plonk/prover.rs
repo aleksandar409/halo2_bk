@@ -19,13 +19,13 @@ use super::{
     permutation, shuffle, vanishing, ChallengeBeta, ChallengeGamma, ChallengeTheta, ChallengeX,
     ChallengeY, Error, ProvingKey,
 };
-// #[cfg(feature = "mv-lookup")]
+#[cfg(feature = "mv-lookup")]
 use maybe_rayon::iter::{IndexedParallelIterator, ParallelIterator};
 
-// #[cfg(feature = "mv-lookup")]
+#[cfg(feature = "mv-lookup")]
 use super::mv_lookup as lookup;
 
-// #[cfg(feature = "mv-lookup")]
+#[cfg(feature = "mv-lookup")]
 use maybe_rayon::iter::{IntoParallelIterator, IntoParallelRefIterator};
 
 use crate::{
@@ -456,7 +456,7 @@ where
     // Sample theta challenge for keeping lookup columns linearly independent
     let theta: ChallengeTheta<_> = transcript.squeeze_challenge_scalar();
 
-    // #[cfg(feature = "mv-lookup")]
+    #[cfg(feature = "mv-lookup")]
     let lookups: Vec<Vec<lookup::prover::Prepared<Scheme::Curve>>> = instance
         .par_iter()
         .zip(advice.par_iter())
@@ -482,7 +482,7 @@ where
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    // #[cfg(feature = "mv-lookup")]
+    #[cfg(feature = "mv-lookup")]
     {
         for lookups_ in &lookups {
             for lookup in lookups_.iter() {
@@ -526,12 +526,12 @@ where
     log::info!("permutations count: {}", permutations.len());
     
     let start = Instant::now();
-    // #[cfg(feature = "mv-lookup")]
+    #[cfg(feature = "mv-lookup")]
     let phi_blinds = (0..pk.vk.cs.blinding_factors())
         .map(|_| Scheme::Scalar::random(&mut rng))
         .collect::<Vec<_>>();
 
-    // #[cfg(feature = "mv-lookup")]
+    #[cfg(feature = "mv-lookup")]
     let commit_lookups = || -> Result<Vec<Vec<lookup::prover::Committed<Scheme::Curve>>>, _> {
         lookups
             .into_par_iter()
@@ -549,7 +549,7 @@ where
     let start = Instant::now();
     let lookups = commit_lookups()?;
 
-    // #[cfg(feature = "mv-lookup")]
+    #[cfg(feature = "mv-lookup")]
     {
         for lookups_ in &lookups {
             for lookup in lookups_.iter() {
@@ -720,7 +720,7 @@ where
             lookups
                 .into_iter()
                 .map(|p| {
-                    // #[cfg(feature = "mv-lookup")]
+                    #[cfg(feature = "mv-lookup")]
                     let res = { p.evaluate(&pk.vk, x, transcript) };
                     res
                 })

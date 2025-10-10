@@ -24,6 +24,8 @@ use std::io;
 use std::marker::PhantomData;
 use std::ops::MulAssign;
 
+use instant::Instant;
+
 fn div_by_vanishing<F: Field>(poly: Polynomial<F, Coeff>, roots: &[F]) -> Vec<F> {
     let poly = roots
         .iter()
@@ -134,6 +136,7 @@ where
         I: IntoIterator<Item = ProverQuery<'com, E::G1Affine>> + Clone,
         R: RngCore,
     {
+        let start = Instant::now();
         // TODO: explore if it is safe to use same challenge
         // for different sets that are already combined with another challenge
         let y: ChallengeY<_> = transcript.squeeze_challenge_scalar();
@@ -173,12 +176,16 @@ where
                 _marker: PhantomData,
             }
         };
+        println!("quotient_contribution time: 1 :::: {:?}", start.elapsed());
+        let start = Instant::now();
 
         let intermediate_sets = construct_intermediate_sets(queries);
         let (rotation_sets, super_point_set) = (
             intermediate_sets.rotation_sets,
             intermediate_sets.super_point_set,
         );
+        println!("construct_intermediate_sets time: 2 :::: {:?}", start.elapsed());
+        let start = Instant::now();
 
         let rotation_sets: Vec<RotationSetExtension<E::G1Affine>> = rotation_sets
             .into_par_iter()
@@ -193,7 +200,12 @@ where
             })
             .collect();
 
+        println!("extend time: 3 :::: {:?}", start.elapsed());
+        let start = Instant::now();
+
         let v: ChallengeV<_> = transcript.squeeze_challenge_scalar();
+        println!("v time: 4 :::: {:?}", start.elapsed());
+        let start = Instant::now();
 
         #[allow(clippy::needless_collect)]
         let quotient_polynomials = rotation_sets
@@ -201,6 +213,9 @@ where
             .into_par_iter()
             .map(quotient_contribution)
             .collect::<Vec<_>>();
+        
+        println!("quotient_polynomials time: 5 :::: {:?}", start.elapsed());
+        let start = Instant::now();
 
         let h_x: Polynomial<E::Fr, Coeff> = quotient_polynomials
             .into_iter()
@@ -209,9 +224,15 @@ where
             .reduce(|acc, poly| acc + &poly)
             .unwrap();
 
+        println!("h_x time: 6 :::: {:?}", start.elapsed());
+        let start = Instant::now();
+
         let h = self.params.commit(&h_x, Blind::default()).to_affine();
         transcript.write_point(h)?;
         let u: ChallengeU<_> = transcript.squeeze_challenge_scalar();
+
+        println!("u time: 7 :::: {:?}", start.elapsed());
+        let start = Instant::now();
 
         let linearisation_contribution = |rotation_set: RotationSetExtension<E::G1Affine>| {
             let mut diffs = super_point_set.clone();
@@ -251,6 +272,9 @@ where
             (l_x * z_i, z_i)
         };
 
+        println!("linearisation_contribution time: 8 :::: {:?}", start.elapsed());
+        let start = Instant::now();
+
         #[allow(clippy::type_complexity)]
         let (linearisation_contributions, z_diffs): (
             Vec<Polynomial<E::Fr, Coeff>>,
@@ -260,6 +284,9 @@ where
             .map(linearisation_contribution)
             .unzip();
 
+        println!("linearisation_contributions time: 9 :::: {:?}", start.elapsed());
+        let start = Instant::now();
+
         let l_x: Polynomial<E::Fr, Coeff> = linearisation_contributions
             .into_iter()
             .zip(powers(*v))
@@ -267,9 +294,15 @@ where
             .reduce(|acc, poly| acc + &poly)
             .unwrap();
 
+        println!("l_x time: 10 :::: {:?}", start.elapsed());
+        let start = Instant::now();
+
         let super_point_set = super_point_set.into_iter().collect::<Vec<_>>();
         let zt_eval = evaluate_vanishing_polynomial(&super_point_set[..], *u);
         let l_x = l_x - &(h_x * zt_eval);
+
+        println!("l_x time: 11 :::: {:?}", start.elapsed());
+        let start = Instant::now();
 
         // sanity check
         #[cfg(debug_assertions)]
@@ -277,6 +310,9 @@ where
             let must_be_zero = eval_polynomial(&l_x.values[..], *u);
             assert_eq!(must_be_zero, E::Fr::ZERO);
         }
+
+        println!("must_be_zero time: 12 :::: {:?}", start.elapsed());
+        let start = Instant::now();
 
         let mut h_x = div_by_vanishing(l_x, &[*u]);
 
@@ -286,14 +322,20 @@ where
             h_i.mul_assign(z_0_diff_inv)
         }
 
+        println!("h_x time: 13 :::: {:?}", start.elapsed());
+        let start = Instant::now();
+
         let h_x = Polynomial {
             values: h_x,
             _marker: PhantomData,
         };
+        println!("h_x time: 14 :::: {:?}", start.elapsed());
+        let start = Instant::now();
 
         let h = self.params.commit(&h_x, Blind::default()).to_affine();
         transcript.write_point(h)?;
 
+        println!("h_x time: 15 :::: {:?}", start.elapsed());
         Ok(())
     }
 }
