@@ -1,7 +1,7 @@
 use crate::icicle::{c_scalars_from_device_vec, create_calculation_data, create_gate_data, device_vec_from_c_scalars, inplace_invert, inplace_mul};
 use crate::plonk::{permutation, Any, ProvingKey};
 
-// #[cfg(feature = "mv-lookup")]
+#[cfg(feature = "mv-lookup")]
 use crate::plonk::mv_lookup as lookup;
 
 use crate::poly::Basis;
@@ -186,7 +186,7 @@ pub struct Evaluator<C: CurveAffine> {
     ///  Custom gates evalution
     pub custom_gates: GraphEvaluator<C>,
     ///  Lookups evalution
-    // #[cfg(feature = "mv-lookup")]
+    #[cfg(feature = "mv-lookup")]
     pub lookups: Vec<(Vec<GraphEvaluator<C>>, GraphEvaluator<C>)>,
     ///  Shuffle evalution
     pub shuffles: Vec<GraphEvaluator<C>>,
@@ -244,7 +244,7 @@ impl<C: CurveAffine> Evaluator<C> {
         ));
 
         // Lookups
-        // #[cfg(feature = "mv-lookup")]
+        #[cfg(feature = "mv-lookup")]
         for lookup in cs.lookups.iter() {
             let mut graph_table = GraphEvaluator::default();
             let mut graph_inputs: Vec<_> = (0..lookup.inputs_expressions.len())
@@ -577,9 +577,8 @@ impl<C: CurveAffine> Evaluator<C> {
                 }
             }
 
-
             // Merged Lookups section
-            // #[cfg(feature = "mv-lookup")]
+            #[cfg(feature = "mv-lookup")]
             {
                 let y_vec = [y];
                 let icicle_y = device_vec_from_c_scalars(&y_vec, &IcicleStream::default());
