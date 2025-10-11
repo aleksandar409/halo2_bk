@@ -6,7 +6,7 @@ use crate::arithmetic::parallelize;
 use crate::helpers::SerdePrimeField;
 use crate::plonk::Assigned;
 use crate::SerdeFormat;
-use group::ff::{BatchInvert, Field};
+use group::ff::{BatchInvert, Field, PrimeField};
 #[cfg(feature = "parallel-poly-read")]
 use maybe_rayon::{iter::ParallelIterator, prelude::ParallelSlice};
 use rand_core::RngCore;
@@ -266,7 +266,7 @@ pub(crate) fn batch_invert_assigned<F: Field>(
         .collect()
 }
 
-pub(crate) fn batch_invert_assigned_gpu<F: Field>(
+pub(crate) fn batch_invert_assigned_gpu<F: Field + PrimeField>(
     assigned: Vec<Polynomial<Assigned<F>, LagrangeCoeff>>,
 ) -> Vec<Polynomial<F, LagrangeCoeff>> {
     use crate::icicle::{device_vec_from_c_scalars, c_scalars_from_device_vec, inplace_invert};
