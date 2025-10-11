@@ -38,7 +38,7 @@ use crate::{
     },
 };
 use crate::{
-    poly::batch_invert_assigned,
+    poly::batch_invert_assigned_gpu,
     transcript::{EncodedChallenge, TranscriptWrite},
 };
 use group::prime::PrimeCurveAffine;
@@ -370,7 +370,7 @@ where
                     meta.constants.clone(),
                 )?;
 
-                let mut advice_values = batch_invert_assigned::<Scheme::Scalar>(
+                let mut advice_values = batch_invert_assigned_gpu::<Scheme::Scalar>(
                     witness
                         .advice
                         .into_iter()
