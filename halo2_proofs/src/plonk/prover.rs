@@ -631,7 +631,7 @@ where
              }| {
                 AdviceSingle {
                     advice_polys: advice_polys
-                        .into_iter()
+                        .into_par_iter()  // Parallel processing of advice columns
                         .map(|poly| domain.lagrange_to_coeff(poly))
                         .collect::<Vec<_>>(),
                     advice_blinds,

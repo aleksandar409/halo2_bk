@@ -313,7 +313,8 @@ pub fn multiexp_on_device<C: CurveAffine>(coeffs: &[C::Scalar], bases: &DeviceSl
     cfg.is_async = true;
     
     // Log auto-selected MSM configuration
-    log::info!("ICICLE MSM Config: size={}, c={}, precompute_factor={}, batch_size={}", 
+    // Note: c=0 means auto-select; actual value calculated in CUDA backend
+    log::info!("ICICLE MSM Config: size={}, c={} (0=auto), precompute_factor={}, batch_size={}", 
                coeffs.len(), cfg.c, cfg.precompute_factor, cfg.batch_size);
 
     msm::msm(&coeffs, bases, &cfg, &mut msm_results[..]).unwrap();
