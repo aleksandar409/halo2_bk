@@ -337,9 +337,17 @@ pub fn fft_on_device<Scalar: ff::PrimeField, G: FftGroup<Scalar> + ff::PrimeFiel
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
     
-    // Log auto-selected NTT configuration
-    log::info!("ICICLE NTT Config: size={}, direction={:?}, batch_size={}, ordering={:?}, async={}", 
-               scalars.len(), dir, cfg.batch_size, cfg.ordering, cfg.is_async);
+    // Targeted optimization for RTX 6000: Enable fast_twiddles for extended domain FFTs
+    // Based on log analysis: 8M extended domain FFTs take 2.4s (28% of total time)
+    let size = scalars.len();
+    if size >= (1 << 23) {  // 8,388,608+ elements (extended domain only)
+        cfg.ext.set_bool("fast_twiddles", true);
+        log::info!("ICICLE NTT Config: size={}, direction={:?}, batch_size={}, ordering={:?}, async={}, fast_twiddles=TRUE ⚡", 
+                   size, dir, cfg.batch_size, cfg.ordering, cfg.is_async);
+    } else {
+        log::info!("ICICLE NTT Config: size={}, direction={:?}, batch_size={}, ordering={:?}, async={}", 
+                   size, dir, cfg.batch_size, cfg.ordering, cfg.is_async);
+    }
 
     let mut icicle_scalars = device_vec_from_c_scalars(scalars, stream);
 
@@ -364,6 +372,12 @@ pub fn fft_on_device_vec<Scalar: ff::PrimeField, G: FftGroup<Scalar> + ff::Prime
     let mut cfg = NTTConfig::<ScalarField>::default();
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
+    
+    // Targeted optimization: Enable fast_twiddles for extended domain FFTs only
+    let size = scalars.len();
+    if size >= (1 << 23) {  // 8,388,608+ elements (extended domain)
+        cfg.ext.set_bool("fast_twiddles", true);
+    }
 
     let mut icicle_scalars = device_vec_from_c_scalars(scalars, stream);
 
