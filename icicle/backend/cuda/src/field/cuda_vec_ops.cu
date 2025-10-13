@@ -12,7 +12,7 @@
 #include "icicle/fields/field_config.h"
 using namespace field_config;
 
-#define MAX_THREADS_PER_BLOCK 256
+#define MAX_THREADS_PER_BLOCK 512
 
 template <typename E, typename F, void (*Kernel)(const E*, const F*, uint64_t, E*)>
 cudaError_t vec_op(
