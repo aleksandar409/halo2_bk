@@ -355,15 +355,15 @@ extern "C" eIcicleError icicle_load_backend(const char* path, bool is_recursive)
 extern "C" eIcicleError icicle_load_backend_from_env_or_default()
 {
   // First, check the environment variable
-  const char* env_dir = std::getenv("ICICLE_BACKEND_INSTALL_DIR_CIRCOM");
+  const char* env_dir = std::getenv("ICICLE_BACKEND_INSTALL_DIR");
   if (env_dir && std::filesystem::exists(env_dir)) {
     // Attempt to load the backend from the environment variable directory
     eIcicleError result = icicle_load_backend(env_dir, true /*=recursive*/);
     if (result == eIcicleError::SUCCESS) {
-      ICICLE_LOG_INFO << "ICICLE backend loaded from $ICICLE_BACKEND_INSTALL_DIR_CIRCOM=" << env_dir;
+      ICICLE_LOG_INFO << "ICICLE backend loaded from $ICICLE_BACKEND_INSTALL_DIR=" << env_dir;
       return result;
     } else {
-      ICICLE_LOG_WARNING << "Loading ICICLE backend from $ICICLE_BACKEND_INSTALL_DIR_CIRCOM=" << env_dir
+      ICICLE_LOG_WARNING << "Loading ICICLE backend from $ICICLE_BACKEND_INSTALL_DIR=" << env_dir
                          << " resulted in an error";
     }
   }

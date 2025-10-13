@@ -19,7 +19,7 @@ extern "C" eIcicleError icicle_load_backend(const char* path, bool is_recursive)
 /**
  * @brief Attempts to load the backend from either the environment variable or the default install directory.
  *
- * This function first checks if the environment variable `ICICLE_BACKEND_INSTALL_DIR_CIRCOM` is set and points to an existing
+ * This function first checks if the environment variable `ICICLE_BACKEND_INSTALL_DIR` is set and points to an existing
  * directory. If so, it attempts to load the backend from that directory. If the environment variable is not set or the
  * directory does not exist, it falls back to the default directory (`/opt/icicle/backend`). If neither option is
  * successful, the function returns an error.

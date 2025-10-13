@@ -63,7 +63,7 @@ fn main() {
         || cfg!(feature = "pull_metal_backend")
     {
         println!(
-            "cargo:rustc-env=ICICLE_BACKEND_INSTALL_DIR_CIRCOM={}/lib/backend",
+            "cargo:rustc-env=ICICLE_BACKEND_INSTALL_DIR={}/lib/backend",
             icicle_install_dir.display()
         );
     }

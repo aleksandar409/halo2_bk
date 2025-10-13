@@ -317,7 +317,7 @@ macro_rules! impl_msm_bench {
 
         fn load_and_init_backend_device() {
             // Attempt to load the backends
-            let _ = load_backend_from_env_or_default(); // try loading from /opt/icicle/backend or env ${ICICLE_BACKEND_INSTALL_DIR_CIRCOM}
+            let _ = load_backend_from_env_or_default(); // try loading from /opt/icicle/backend or env ${ICICLE_BACKEND_INSTALL_DIR}
 
             // Check if BENCH_TARGET is defined
             let target = env::var("BENCH_TARGET").unwrap_or_else(|_| {
