@@ -9,7 +9,7 @@ pub use halo2curves::CurveAffine;
 use icicle_runtime::{get_available_memory, memory::{DeviceSlice, DeviceVec, HostOrDeviceSlice, HostSlice}, set_default_device, set_device, stream::IcicleStream};
 use icicle_bn254::curve::{CurveCfg, G1Projective, ScalarField};
 use icicle_core::{
-    curve::Affine, msm, ntt::{ntt_inplace, NTTConfig, NTTDir, NttAlgorithm, Ordering}, traits::MontgomeryConvertible, vec_ops::{add_scalars, inv_scalars, mul_scalars, scalar_add, scalar_mul, scalar_sub, sub_scalars, VecOpsConfig}
+    curve::Affine, msm, ntt::{ntt_inplace, NTTConfig, NTTDir}, traits::MontgomeryConvertible, vec_ops::{add_scalars, inv_scalars, mul_scalars, scalar_add, scalar_mul, scalar_sub, sub_scalars, VecOpsConfig}
 };
 use maybe_rayon::iter::IntoParallelRefIterator;
 use maybe_rayon::iter::ParallelIterator;
@@ -39,14 +39,8 @@ pub fn try_load_and_set_backend_device(device_type: &str) {
 
 /// should use cpu for fft
 pub fn should_use_cpu_fft(size: usize) -> bool {
-    // RTX 6000 optimization: default to GPU for all FFTs
-    // High-end GPUs benefit from GPU even for small FFTs
-    let threshold = env::var("ICICLE_SMALL_K_FFT")
-        .ok()
-        .and_then(|s| u8::from_str_radix(&s, 10).ok())
-        .unwrap_or(0);  // Changed default from 2 to 0 for high-end GPUs
-    
-    size <= (1 << threshold)
+    size <= (1
+        << u8::from_str_radix(&env::var("ICICLE_SMALL_K_FFT").unwrap_or("2".to_string()), 10).unwrap())
 }
 
 /// is icicle support the field
@@ -318,18 +312,9 @@ pub fn multiexp_on_device<C: CurveAffine>(coeffs: &[C::Scalar], bases: &DeviceSl
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
     
-    // RTX 6000 optimization for large circuits (k=21 and above)
-    let size = coeffs.len();
-    if size >= (1 << 19) {  // 512K+ elements (k >= 19)
-        // Aggressive settings for 96GB VRAM and 24K CUDA cores
-        cfg.c = 16;  // Optimal window size for k=21 (2^21 elements)
-        cfg.precompute_factor = 1;
-        
-        // Maximum parallelism for Blackwell architecture
-        cfg.ext.set_int("large_bucket_factor", 20);
-        cfg.ext.set_int("nof_chunks", 1);  // Single chunk with 96GB
-        cfg.ext.set_bool("is_big_triangle", true);
-    }
+    // Log auto-selected MSM configuration
+    log::info!("ICICLE MSM Config: size={}, c={}, precompute_factor={}, batch_size={}", 
+               coeffs.len(), cfg.c, cfg.precompute_factor, cfg.batch_size);
 
     msm::msm(&coeffs, bases, &cfg, &mut msm_results[..]).unwrap();
 
@@ -352,20 +337,9 @@ pub fn fft_on_device<Scalar: ff::PrimeField, G: FftGroup<Scalar> + ff::PrimeFiel
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
     
-    // RTX 6000 optimization for large FFTs (k=21)
-    let size = scalars.len();
-    if size >= (1 << 19) {  // 512K+ elements (k >= 19)
-        use icicle_core::ntt::{NttAlgorithm, Ordering};
-        
-        // Use MixedRadix for Blackwell's improved thread scheduler
-        cfg.ext.set_int("ntt_algorithm", NttAlgorithm::MixedRadix as i32);
-        
-        // Enable fast twiddles (trade memory for speed - 96GB VRAM!)
-        cfg.ext.set_bool("fast_twiddles", true);
-        
-        // Natural ordering for better memory access
-        cfg.ordering = Ordering::kNN;
-    }
+    // Log auto-selected NTT configuration
+    log::info!("ICICLE NTT Config: size={}, direction={:?}, batch_size={}, ordering={:?}, async={}", 
+               scalars.len(), dir, cfg.batch_size, cfg.ordering, cfg.is_async);
 
     let mut icicle_scalars = device_vec_from_c_scalars(scalars, stream);
 
@@ -390,16 +364,6 @@ pub fn fft_on_device_vec<Scalar: ff::PrimeField, G: FftGroup<Scalar> + ff::Prime
     let mut cfg = NTTConfig::<ScalarField>::default();
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
-    
-    // RTX 6000 optimization for large FFTs (k=21)
-    let size = scalars.len();
-    if size >= (1 << 19) {  // 512K+ elements
-        use icicle_core::ntt::{NttAlgorithm, Ordering};
-        
-        cfg.ext.set_int("ntt_algorithm", NttAlgorithm::MixedRadix as i32);
-        cfg.ext.set_bool("fast_twiddles", true);
-        cfg.ordering = Ordering::kNN;
-    }
 
     let mut icicle_scalars = device_vec_from_c_scalars(scalars, stream);
 
@@ -519,49 +483,4 @@ pub fn inplace_scalar_sub(device_vec: &mut DeviceSlice<ScalarField>, scalar: &De
         ))
     };
     scalar_sub(scalar, d_copy, device_vec, &cfg).unwrap();
-}
-
-// ============================================================================
-// RTX PRO 6000 WS (Blackwell GB202) Optimizations for k=21
-// ============================================================================
-
-/// Get optimized MSM configuration for RTX PRO 6000 with k=21 circuits
-/// 
-/// Optimized for:
-/// - Blackwell GB202 architecture (SM 12.0)
-/// - 96GB GDDR7 VRAM
-/// - 24,064 CUDA cores
-/// - k=21 (2^21 = 2,097,152 element MSMs)
-pub fn get_rtx6000_msm_config(stream: &IcicleStream) -> msm::MSMConfig {
-    let mut cfg = msm::MSMConfig::default();
-    cfg.stream_handle = stream.into();
-    cfg.is_async = true;
-    
-    // Optimal window size for k=21
-    cfg.c = 16;
-    cfg.precompute_factor = 1;
-    
-    // Aggressive parallelism settings for 96GB VRAM
-    cfg.ext.set_int("large_bucket_factor", 20);  // Maximum
-    cfg.ext.set_int("nof_chunks", 1);  // Single chunk
-    cfg.ext.set_bool("is_big_triangle", true);  // Large MSM optimization
-    
-    cfg
-}
-
-/// Get optimized NTT configuration for RTX PRO 6000 with k=21 circuits
-pub fn get_rtx6000_ntt_config(stream: &IcicleStream) -> NTTConfig<ScalarField> {
-    use icicle_core::ntt::{NttAlgorithm, Ordering};
-    
-    let mut cfg = NTTConfig::<ScalarField>::default();
-    cfg.stream_handle = stream.into();
-    cfg.is_async = true;
-    
-    // Blackwell-specific optimizations
-    cfg.ext.set_int("ntt_algorithm", NttAlgorithm::MixedRadix as i32);
-    cfg.ext.set_bool("fast_twiddles", true);
-    cfg.ordering = Ordering::kNN;
-    cfg.batch_size = 1;
-    
-    cfg
 }
