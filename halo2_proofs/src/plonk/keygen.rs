@@ -264,9 +264,7 @@ where
         cs.constants.clone(),
     )?;
 
-    let start = std::time::Instant::now();
     let mut fixed = batch_invert_assigned(assembly.fixed);
-    println!("batchh_invert_assigned time : 1 : {:?}s", start.elapsed());
     let (cs, selector_polys) = if compress_selectors {
         cs.compress_selectors(assembly.selectors.clone(), true)
     } else {
@@ -339,9 +337,7 @@ where
         cs.constants.clone(),
     )?;
 
-    let start = std::time::Instant::now();
     let mut fixed = batch_invert_assigned(assembly.fixed);
-    println!("batchh_invert_assigned time : 2 : {:?}s", start.elapsed());
     let (cs, selector_polys) = if vk.compress_selectors {
         cs.compress_selectors(assembly.selectors, true)
     } else {
