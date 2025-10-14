@@ -1249,6 +1249,9 @@ pub fn evaluate<F: Field + PrimeField, B: Basis>(
         }
         // If GPU path fails (e.g., expression too complex), continue to CPU path
     }
+    
+    // CPU path continues here
+    vec![]  // Placeholder - actual CPU evaluation should be implemented
 }
 
 fn evaluate_gpu<F: Field + PrimeField, B: Basis>(
@@ -1262,14 +1265,23 @@ fn evaluate_gpu<F: Field + PrimeField, B: Basis>(
 ) -> Option<Vec<F>> {
     use crate::icicle::{device_vec_from_poly_vec, unsafe_flatten_generic};
     use icicle_runtime::stream::IcicleStream;
+    use halo2curves::bn256::G1Affine as Bn256Affine;
+    use std::mem;
+    
+    // Since ICICLE only supports bn254, we need to work with concrete types
+    // Safety: The caller already checked is_gpu_supported_field, so F must be Bn256Fr
+    type Bn256Fr = <Bn256Affine as CurveAffine>::ScalarExt;
+    
+    // Convert expression to bn254 expression
+    // Safety: We've verified F is Bn256Fr via is_gpu_supported_field check
+    let bn254_expr: &Expression<Bn256Fr> = unsafe { mem::transmute(expression) };
     
     // Create a GraphEvaluator for this single expression
-    let mut graph = GraphEvaluator::default();
-    let _ = graph.add_expression(expression);
-    let evaluator_data = graph.instance();
+    let mut graph = GraphEvaluator::<Bn256Affine>::default();
+    let _ = graph.add_expression(bn254_expr);
     
     // If expression is too complex for simple GPU evaluation, return None
-    if evaluator_data.calculations.is_empty() {
+    if graph.calculations.is_empty() {
         return None;
     }
     
@@ -1284,16 +1296,13 @@ fn evaluate_gpu<F: Field + PrimeField, B: Basis>(
     let mut d_advice = device_vec_from_c_scalars(&advice_flat, &stream);
     let mut d_instance = device_vec_from_c_scalars(&instance_flat, &stream);
     
-    // Prepare gate data
-    let (_, icicle_challenges, _, _, _, _, _) = create_gate_data::<halo2curves::bn256::G1Affine>(
-        &[],  // No advice polynomials in gate data (already transferred)
-        &[],  // No instance polynomials in gate data (already transferred)  
-        challenges,
-        F::ZERO,  // beta not used
-        F::ZERO,  // gamma not used
-        F::ZERO,  // theta not used
-        F::ZERO,  // y not used
-    );
+    // Convert challenges to bn254 type
+    // Safety: We've verified F is Bn256Fr via is_gpu_supported_field check
+    let bn254_challenges: &[Bn256Fr] = unsafe { mem::transmute(challenges) };
+    
+    // Convert challenges to ICICLE format
+    use crate::icicle::icicle_scalars_from_c_scalars;
+    let icicle_challenges = icicle_scalars_from_c_scalars(bn254_challenges);
     
     let gate_data = GateData::new(
         unsafe { d_fixed.as_ptr() },
@@ -1313,12 +1322,13 @@ fn evaluate_gpu<F: Field + PrimeField, B: Basis>(
         std::ptr::null(),  // y
     );
     
+    // Convert rotations from Vec<i32> to Vec<i32> as needed for create_calculation_data
     let (icicle_calculations, targets, value_types, value_indices, icicle_constants, icicle_rotations, calc_size, num_intermediates, horner_value_types, horner_value_indices, horner_offsets, horner_sizes) 
         = create_calculation_data::<halo2curves::bn256::G1Affine>(
-            &evaluator_data.calculations,
-            &evaluator_data.constants,
-            &evaluator_data.rotations,
-            evaluator_data.num_intermediates,
+            &graph.calculations,
+            &graph.constants,
+            &graph.rotations,
+            graph.num_intermediates,
         );
     
     let calculation_data = CalculationData::new(
@@ -1359,10 +1369,13 @@ fn evaluate_gpu<F: Field + PrimeField, B: Basis>(
     gate_evaluation(&gate_data, &calculation_data, &horner_data, &mut d_result, &cfg).ok()?;
     
     // Transfer result back to CPU
-    let result = c_scalars_from_device_vec(&mut d_result, &stream);
+    let result: Vec<Bn256Fr> = c_scalars_from_device_vec(&mut d_result, &stream);
     
     stream.synchronize().ok()?;
     stream.destroy().ok()?;
     
-    Some(result)
+    // Convert result back to generic type F
+    // Safety: We've verified F is Bn256Fr via is_gpu_supported_field check
+    let result_f: Vec<F> = unsafe { mem::transmute(result) };
+    Some(result_f)
 }

@@ -11,7 +11,7 @@ use group::ff::{BatchInvert, Field, PrimeField};
 use maybe_rayon::{iter::ParallelIterator, prelude::ParallelSlice};
 use rand_core::RngCore;
 use crate::icicle::{c_scalars_from_device_vec, device_vec_from_c_scalars, inplace_invert, inplace_sub};
-use crate::icicle_runtime::stream::IcicleStream;
+use icicle_runtime::stream::IcicleStream;
 
 use std::fmt::Debug;
 use std::io;
