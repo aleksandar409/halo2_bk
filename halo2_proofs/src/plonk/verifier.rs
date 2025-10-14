@@ -14,6 +14,7 @@ use crate::poly::{
     VerifierQuery,
 };
 use crate::transcript::{read_n_scalars, EncodedChallenge, TranscriptRead};
+use icicle_runtime::stream::IcicleStream;
 
 #[cfg(feature = "batch")]
 mod batch;
@@ -66,7 +67,7 @@ where
                     })
                     .collect::<Result<Vec<_>, _>>()
             })
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, _>>()?
     } else {
         vec![vec![]; instances.len()]
     };
