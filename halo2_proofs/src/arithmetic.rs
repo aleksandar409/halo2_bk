@@ -35,9 +35,7 @@ where
 pub fn best_multiexp<C: CurveAffine>(
     coeffs: &[C::Scalar], bases: &[C]
 ) -> C::Curve {
-    let start = std::time::Instant::now();
-    best_multiexp_cpu(coeffs, bases);
-    println!("best_multiexp time : {:?}s", start.elapsed());
+    best_multiexp_cpu(coeffs, bases)
 }
 
 // [JPW] Keep this adapter to halo2curves to minimize code changes.

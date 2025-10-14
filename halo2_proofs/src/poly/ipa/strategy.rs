@@ -66,6 +66,7 @@ impl<'params, C: CurveAffine> GuardIPA<'params, C> {
     /// Computes G = ⟨s, params.g⟩
     pub fn compute_g(&self) -> C {
         let s = compute_s(&self.u, C::Scalar::ONE);
+        log.info!("bestt_multiexp passed 2 ");
 
         best_multiexp(&s, &self.msm.params.g).to_affine()
     }

@@ -24,6 +24,7 @@ fn criterion_benchmark(c: &mut Criterion) {
         let coeff_1 = Fp::random(rng);
         let coeff_2 = Fp::random(rng);
 
+        let start = std::time::Instant::now();
         c.bench_function("double-and-add", |b| {
             b.iter(|| {
                 for (g_lo, g_hi) in g_lo.iter().zip(g_hi.iter()) {
@@ -31,6 +32,7 @@ fn criterion_benchmark(c: &mut Criterion) {
                 }
             })
         });
+        println!("bestt_multiexp time 1 : {:?}s", start.elapsed());
     }
 }
 

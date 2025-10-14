@@ -163,6 +163,7 @@ impl<'a, C: CurveAffine> MSM<C> for MSMIPA<'a, C> {
             scalars.extend(g_scalars);
             bases.extend(self.params.g.iter());
         }
+        log.info!("bestt_multiexp passed 1 ");
 
         assert_eq!(scalars.len(), len);
 

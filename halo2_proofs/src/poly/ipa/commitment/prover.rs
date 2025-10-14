@@ -106,6 +106,7 @@ pub fn create_proof<
         //
         // TODO: If we modify multiexp to take "extra" bases, we could speed
         // this piece up a bit by combining the multiexps.
+        let start = std::time::Instant::now();
         let l_j = best_multiexp(&p_prime[half..], &g_prime[0..half]);
         let r_j = best_multiexp(&p_prime[0..half], &g_prime[half..]);
         let value_l_j = compute_inner_product(&p_prime[half..], &b[0..half]);
@@ -118,6 +119,7 @@ pub fn create_proof<
             r_j + &best_multiexp(&[value_r_j * &z, r_j_randomness], &[params.u, params.w]);
         let l_j = l_j.to_affine();
         let r_j = r_j.to_affine();
+        println!("bestt_multiexp passed 3 : {:?}s", start.elapsed());
 
         // Feed L and R into the real transcript
         transcript.write_point(l_j)?;
