@@ -141,6 +141,7 @@ where
                 }
             }
 
+            let start = std::time::Instant::now();
             let instance_polys: Vec<_> = instance_values
                 .iter()
                 .map(|poly| {
@@ -148,7 +149,7 @@ where
                     domain.lagrange_to_coeff(lagrange_vec)
                 })
                 .collect();
-
+            println!("lagrangee_to_coeff time : 5 : {}s", start.elapsed().as_millis());
             Ok(InstanceSingle {
                 instance_values,
                 instance_polys,
@@ -595,6 +596,7 @@ where
     let y: ChallengeY<_> = transcript.squeeze_challenge_scalar();
     log::info!("y collection took {:?}", start.elapsed());
     let start = Instant::now();
+    let start = std::time::Instant::now();
     let advice: Vec<AdviceSingle<Scheme::Curve, Coeff>> = advice
         .into_iter()
         .map(
@@ -612,7 +614,7 @@ where
             },
         )
         .collect();
-
+    println!("lagrangee_to_coeff time : 6 : {}s", start.elapsed().as_millis());
     
     log::info!("h collection took {:?}", start.elapsed());
     let start = Instant::now();

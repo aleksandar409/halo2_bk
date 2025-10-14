@@ -180,7 +180,9 @@ impl<F: WithSmallOrderMulGroup<3>> Argument<F> {
 
         // Closure to construct commitment to vector of values
         let mut commit_values = |values: &Polynomial<C::Scalar, LagrangeCoeff>| {
+            let start = std::time::Instant::now();
             let poly = pk.vk.domain.lagrange_to_coeff(values.clone());
+            println!("lagrangee_to_coeff time : 7 : {}s", start.elapsed().as_millis());
             let blind = Blind(C::Scalar::random(&mut rng));
             let commitment = params.commit_lagrange(values, blind).to_affine();
             (poly, blind, commitment)

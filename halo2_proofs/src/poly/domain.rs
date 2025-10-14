@@ -793,11 +793,12 @@ fn test_rotate() {
     let poly_rotated_next = poly.rotate(Rotation::next());
     let poly_rotated_prev = poly.rotate(Rotation::prev());
 
+    let start = std::time::Instant::now();
     let poly = domain.lagrange_to_coeff(poly);
     let poly_rotated_cur = domain.lagrange_to_coeff(poly_rotated_cur);
     let poly_rotated_next = domain.lagrange_to_coeff(poly_rotated_next);
     let poly_rotated_prev = domain.lagrange_to_coeff(poly_rotated_prev);
-
+    println!("lagrangee_to_coeff time : 9 : {}s", start.elapsed().as_millis());
     let x = Scalar::random(rng);
 
     assert_eq!(

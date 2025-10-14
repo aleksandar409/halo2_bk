@@ -374,7 +374,9 @@ pub(crate) fn build_pk<'params, C: CurveAffine, P: Params<'params, C>>(
             for (x, poly) in o.iter_mut().enumerate() {
                 let i = start + x;
                 let permutation_poly = permutations[i].clone();
+                let start = std::time::Instant::now();
                 *poly = domain.lagrange_to_coeff(permutation_poly);
+                println!("lagrangee_to_coeff time : 8 : {}s", start.elapsed().as_millis());
             }
         });
     }
