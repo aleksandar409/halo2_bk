@@ -48,6 +48,7 @@ where
 
     let start = std::time::Instant::now();
     let instance_commitments = if V::QUERY_INSTANCE {
+        let mut stream = IcicleStream::create().unwrap();
         instances
             .iter()
             .map(|instance| {
@@ -61,15 +62,17 @@ where
                         poly.resize(orig_n as usize, Scheme::Scalar::ZERO);
                         let poly = vk.domain.lagrange_from_vec(poly);
 
-                        Ok(params.commit_lagrange(&poly, Blind::default()).to_affine())
+                        Ok(params.commit_lagrange_with_stream(&poly, Blind::default(), &stream).to_affine())
                     })
                     .collect::<Result<Vec<_>, _>>()
             })
-            .collect::<Result<Vec<_>, _>>()?
+            .collect::<Result<Vec<_>, _>>()?;
+        stream.synchronize().unwrap();
+        stream.destroy().unwrap();
     } else {
         vec![vec![]; instances.len()]
     };
-    println!("committ_lagrange time : 4 : {}s", start.elapsed().as_secs_f64());
+    println!("committ_lagrange_with_stream time : 4 : {}s", start.elapsed().as_secs_f64());
 
     let num_proofs = instance_commitments.len();
 

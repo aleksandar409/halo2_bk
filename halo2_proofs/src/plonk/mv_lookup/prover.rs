@@ -224,8 +224,11 @@ impl<F: WithSmallOrderMulGroup<3>> Argument<F> {
 
         // commit to m(X)
         let start = instant::Instant::now();
-        let m_commitment = params.commit_lagrange(&m_values, Blind::default()).to_affine();
-        println!("committ_lagrange time : 6 : {}s", start.elapsed().as_secs_f64());
+        let mut stream = IcicleStream::create().unwrap();
+        let m_commitment = params.commit_lagrange_with_stream(&m_values, Blind::default(), &stream).to_affine();
+        stream.synchronize().unwrap();
+        stream.destroy().unwrap();
+        println!("committ_lagrange_with_stream time : 6 : {}s", start.elapsed().as_secs_f64());
         log::trace!("m_commitment {:?}", start.elapsed());
 
         // write commitment of m(X) to transcript
