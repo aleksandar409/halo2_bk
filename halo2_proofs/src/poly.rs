@@ -247,7 +247,7 @@ pub(crate) fn batch_invert_assigned<F: Field + PrimeField>(
         return Vec::new();
     }
     
-    let stream = IcicleStream::create().unwrap();
+    let mut stream = IcicleStream::create().unwrap();
     
     // Flatten all denominators into a single vector for GPU batch inversion
     // Track which positions have non-trivial denominators
