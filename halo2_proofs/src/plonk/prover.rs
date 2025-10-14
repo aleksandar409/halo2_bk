@@ -370,6 +370,7 @@ where
                     meta.constants.clone(),
                 )?;
 
+                let start = std::time::Instant::now();
                 let mut advice_values = batch_invert_assigned::<Scheme::Scalar>(
                     witness
                         .advice
@@ -384,7 +385,7 @@ where
                         })
                         .collect(),
                 );
-
+                println!("batchh_invert_assigned time : 3 : {}s", start.elapsed());
                 // Add blinding factors to advice columns
                 for (column_index, advice_values) in column_indices.iter().zip(&mut advice_values) {
                     if !witness.unblinded_advice.contains(column_index) {
