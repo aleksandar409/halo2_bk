@@ -243,9 +243,6 @@ impl<F: SerdePrimeField, B> Polynomial<F, B> {
 pub(crate) fn batch_invert_assigned<F: Field + PrimeField>(
     assigned: Vec<Polynomial<Assigned<F>, LagrangeCoeff>>,
 ) -> Vec<Polynomial<F, LagrangeCoeff>> {
-    use crate::icicle::{device_vec_from_c_scalars, c_scalars_from_device_vec, inplace_invert};
-    use icicle_runtime::stream::IcicleStream;
-    
     if assigned.is_empty() {
         return Vec::new();
     }
@@ -323,7 +320,7 @@ impl<F: Field> Polynomial<Assigned<F>, LagrangeCoeff> {
     }
 }
 
-impl<'a, F: Field, B: Basis> Add<&'a Polynomial<F, B>> for Polynomial<F, B> {
+impl<'a, F: Field + PrimeField, B: Basis> Add<&'a Polynomial<F, B>> for Polynomial<F, B> {
     type Output = Polynomial<F, B>;
 
     fn add(mut self, rhs: &'a Polynomial<F, B>) -> Polynomial<F, B> {
@@ -348,7 +345,7 @@ impl<'a, F: Field, B: Basis> Add<&'a Polynomial<F, B>> for Polynomial<F, B> {
     }
 }
 
-impl<'a, F: Field, B: Basis> Sub<&'a Polynomial<F, B>> for Polynomial<F, B> {
+impl<'a, F: Field + PrimeField, B: Basis> Sub<&'a Polynomial<F, B>> for Polynomial<F, B> {
     type Output = Polynomial<F, B>;
 
     fn sub(mut self, rhs: &'a Polynomial<F, B>) -> Polynomial<F, B> {
@@ -389,7 +386,7 @@ impl<F: Field> Polynomial<F, LagrangeCoeff> {
     }
 }
 
-impl<F: Field, B: Basis> Mul<F> for Polynomial<F, B> {
+impl<F: Field + PrimeField, B: Basis> Mul<F> for Polynomial<F, B> {
     type Output = Polynomial<F, B>;
 
     fn mul(mut self, rhs: F) -> Polynomial<F, B> {
