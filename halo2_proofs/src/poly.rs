@@ -330,37 +330,22 @@ impl<'a, F: Field, B: Basis> Add<&'a Polynomial<F, B>> for Polynomial<F, B> {
 
     fn add(mut self, rhs: &'a Polynomial<F, B>) -> Polynomial<F, B> {
         let start = std::time::Instant::now();
-        #[cfg(feature = "gpu-accelerated")]
-        {
-            // Check if GPU acceleration is available for this field type
-            if self.values.len() > 0 && is_gpu_supported_field(&self.values[0]) {
-                let stream = IcicleStream::create().unwrap();
-                
-                // Transfer both polynomials to GPU
-                let mut d_lhs = device_vec_from_c_scalars(&self.values, &stream);
-                let d_rhs = device_vec_from_c_scalars(&rhs.values, &stream);
-                
-                // Perform addition on GPU: d_lhs += d_rhs
-                inplace_add(&mut d_lhs, &d_rhs, &stream);
-                
-                // Transfer result back to CPU
-                self.values = c_scalars_from_device_vec(&mut d_lhs, &stream);
-                
-                stream.synchronize().unwrap();
-                stream.destroy().unwrap();
-                
-                println!("parallelizze time 4 -- gpu passed : {:?}s", start.elapsed());
-                return self;
-            }
-        }
+        let stream = IcicleStream::create().unwrap();
         
-        // CPU fallback
-        parallelize(&mut self.values, |lhs, start| {
-            for (lhs, rhs) in lhs.iter_mut().zip(rhs.values[start..].iter()) {
-                *lhs += *rhs;
-            }
-        });
-        println!("parallelizze time 4 -- cpu passed : {:?}s", start.elapsed());
+        // Transfer both polynomials to GPU
+        let mut d_lhs = device_vec_from_c_scalars(&self.values, &stream);
+        let d_rhs = device_vec_from_c_scalars(&rhs.values, &stream);
+        
+        // Perform addition on GPU: d_lhs += d_rhs
+        inplace_add(&mut d_lhs, &d_rhs, &stream);
+        
+        // Transfer result back to CPU
+        self.values = c_scalars_from_device_vec(&mut d_lhs, &stream);
+        
+        stream.synchronize().unwrap();
+        stream.destroy().unwrap();
+        
+        println!("parallelizze time 4 -- gpu passed : {:?}s", start.elapsed());
         self
     }
 }
@@ -370,37 +355,22 @@ impl<'a, F: Field, B: Basis> Sub<&'a Polynomial<F, B>> for Polynomial<F, B> {
 
     fn sub(mut self, rhs: &'a Polynomial<F, B>) -> Polynomial<F, B> {
         let start = std::time::Instant::now();
-        #[cfg(feature = "gpu-accelerated")]
-        {
-            // Check if GPU acceleration is available for this field type
-            if self.values.len() > 0 && is_gpu_supported_field(&self.values[0]) {
-                let stream = IcicleStream::create().unwrap();
-                
-                // Transfer both polynomials to GPU
-                let mut d_lhs = device_vec_from_c_scalars(&self.values, &stream);
-                let d_rhs = device_vec_from_c_scalars(&rhs.values, &stream);
-                
-                // Perform subtraction on GPU: d_lhs -= d_rhs
-                inplace_sub(&mut d_lhs, &d_rhs, &stream);
-                
-                // Transfer result back to CPU
-                self.values = c_scalars_from_device_vec(&mut d_lhs, &stream);
-                
-                stream.synchronize().unwrap();
-                stream.destroy().unwrap();
-                
-                println!("parallelizze time 5 -- gpu passed : {:?}s", start.elapsed());
-                return self;
-            }
-        }
+        let stream = IcicleStream::create().unwrap();
         
-        // CPU fallback
-        parallelize(&mut self.values, |lhs, start| {
-            for (lhs, rhs) in lhs.iter_mut().zip(rhs.values[start..].iter()) {
-                *lhs -= *rhs;
-            }
-        });
-        println!("parallelizze time 5 -- cpu passed : {:?}s", start.elapsed());
+        // Transfer both polynomials to GPU
+        let mut d_lhs = device_vec_from_c_scalars(&self.values, &stream);
+        let d_rhs = device_vec_from_c_scalars(&rhs.values, &stream);
+        
+        // Perform subtraction on GPU: d_lhs -= d_rhs
+        inplace_sub(&mut d_lhs, &d_rhs, &stream);
+        
+        // Transfer result back to CPU
+        self.values = c_scalars_from_device_vec(&mut d_lhs, &stream);
+        
+        stream.synchronize().unwrap();
+        stream.destroy().unwrap();
+        
+        println!("parallelizze time 5 -- gpu passed : {:?}s", start.elapsed());
         self
     }
 }
@@ -436,37 +406,22 @@ impl<F: Field, B: Basis> Mul<F> for Polynomial<F, B> {
         }
 
         let start = std::time::Instant::now();
-        #[cfg(feature = "gpu-accelerated")]
-        {
-            // Check if GPU acceleration is available for this field type
-            if self.values.len() > 0 && is_gpu_supported_field(&self.values[0]) {
-                let stream = IcicleStream::create().unwrap();
-                
-                // Transfer polynomial to GPU
-                let mut d_lhs = device_vec_from_c_scalars(&self.values, &stream);
-                let d_rhs = device_vec_from_c_scalars(&[rhs], &stream);
-                
-                // Perform scalar multiplication on GPU: d_lhs *= rhs
-                inplace_scalar_mul(&mut d_lhs, &d_rhs, &stream);
-                
-                // Transfer result back to CPU
-                self.values = c_scalars_from_device_vec(&mut d_lhs, &stream);
-                
-                stream.synchronize().unwrap();
-                stream.destroy().unwrap();
+        let stream = IcicleStream::create().unwrap();
+        
+        // Transfer polynomial to GPU
+        let mut d_lhs = device_vec_from_c_scalars(&self.values, &stream);
+        let d_rhs = device_vec_from_c_scalars(&[rhs], &stream);
+        
+        // Perform scalar multiplication on GPU: d_lhs *= rhs
+        inplace_scalar_mul(&mut d_lhs, &d_rhs, &stream);
+        
+        // Transfer result back to CPU
+        self.values = c_scalars_from_device_vec(&mut d_lhs, &stream);
+        
+        stream.synchronize().unwrap();
+        stream.destroy().unwrap();
 
-                println!("parallelizze time 6 -- gpu passed : {:?}s", start.elapsed());
-                return self;
-            }
-        }
-
-        // CPU fallback
-        parallelize(&mut self.values, |lhs, _| {
-            for lhs in lhs.iter_mut() {
-                *lhs *= rhs;
-            }
-        });
-        println!("parallelizze time 6 -- cpu passed : {:?}s", start.elapsed());
+        println!("parallelizze time 6 -- gpu passed : {:?}s", start.elapsed());
         self
     }
 }
