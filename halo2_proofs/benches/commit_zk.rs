@@ -45,12 +45,11 @@ fn rand_poly_par(mut rng: ChaCha20Rng, domain: usize) -> Vec<Scalar> {
         }))
         .collect::<HashMap<_, _>>();
 
-    let start = std::time::Instant::now();
     parallelize(&mut random_poly, |chunk, offset| {
         let mut rng = thread_seeds[&offset].clone();
         chunk.iter_mut().for_each(|v| *v = Scalar::random(&mut rng));
     });
-    println!("parallelizze time 1 : {:?}s", start.elapsed());
+
     random_poly
 }
 

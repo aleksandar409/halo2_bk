@@ -83,22 +83,18 @@ pub fn g_to_lagrange<C: PrimeCurveAffine>(g_projective: Vec<C::Curve>, k: u32) -
     let fft_data = FFTData::new(n, omega, omega_inv);
 
     fft::fft(&mut g_lagrange_projective, omega_inv, k, &fft_data, true);
-    let start = std::time::Instant::now();
     parallelize(&mut g_lagrange_projective, |g, _| {
         for g in g.iter_mut() {
             *g *= n_inv;
         }
     });
-    println!("parallelizze time 2 : {:?}s", start.elapsed());
     let mut g_lagrange = vec![C::identity(); 1 << k];
-    let start = std::time::Instant::now();
     parallelize(&mut g_lagrange, |g_lagrange, starts| {
         C::Curve::batch_normalize(
             &g_lagrange_projective[starts..(starts + g_lagrange.len())],
             g_lagrange,
         );
     });
-    println!("parallelizze time 3 : {:?}s", start.elapsed());
     g_lagrange
 }
 /// This evaluates a provided polynomial (in coefficient form) at `point`.

@@ -389,14 +389,12 @@ where
     // Compute l_active_row(X)
     let one = C::Scalar::ONE;
     let mut l_active_row = vk.domain.empty_extended();
-    let start = std::time::Instant::now();
     parallelize(&mut l_active_row, |values, start| {
         for (i, value) in values.iter_mut().enumerate() {
             let idx = i + start;
             *value = one - (l_last[idx] + l_blind[idx]);
         }
     });
-    println!("parallelizze time 15 : {:?}s", start.elapsed());
     // Compute the optimized evaluation data structure
     let ev = Evaluator::new(&vk.cs);
 

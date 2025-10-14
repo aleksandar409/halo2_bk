@@ -936,7 +936,6 @@ impl<C: CurveAffine> Evaluator<C> {
                     let product_coset = pk.vk.domain.coeff_to_extended(&shuffle.product_poly, &IcicleStream::default());
 
                     // Shuffle constraints
-                    let start = std::time::Instant::now();
                     parallelize(&mut values, |values, start| {
                         let input_evaluator = &self.shuffles[2 * n];
                         let shuffle_evaluator = &self.shuffles[2 * n + 1];
@@ -992,7 +991,6 @@ impl<C: CurveAffine> Evaluator<C> {
                                         - product_coset[idx] * input_value)
                         }
                     });
-                    println!("parallelizze time 13 : {:?}s", start.elapsed());
                 }
             }
         }

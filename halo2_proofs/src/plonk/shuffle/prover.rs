@@ -137,7 +137,6 @@ impl<F: WithSmallOrderMulGroup<3>> Argument<F> {
         let blinding_factors = pk.vk.cs.blinding_factors();
 
         let mut shuffle_product = vec![C::Scalar::ZERO; params.n() as usize];
-        let start = std::time::Instant::now();
         parallelize(&mut shuffle_product, |shuffle_product, start| {
             for (shuffle_product, shuffle_value) in shuffle_product
                 .iter_mut()
@@ -146,18 +145,15 @@ impl<F: WithSmallOrderMulGroup<3>> Argument<F> {
                 *shuffle_product = *gamma + shuffle_value;
             }
         });
-        println!("parallelizze time 28 : {:?}s", start.elapsed());
 
         shuffle_product = icicle_invert(&shuffle_product, &stream);
 
-        let start = std::time::Instant::now();
         parallelize(&mut shuffle_product, |product, start| {
             for (i, product) in product.iter_mut().enumerate() {
                 let i = i + start;
                 *product *= &(*gamma + compressed.input_expression[i]);
             }
         });
-        println!("parallelizze time 29 : {:?}s", start.elapsed());
 
         // Compute the evaluations of the shuffle product polynomial
         // over our domain, starting with z[0] = 1

@@ -148,7 +148,6 @@ fn generate_twiddle_lookup_table<F: Field>(
     // dense
     if is_lut_len_large {
         let mut twiddle_lut = vec![F::ZERO; (1 << log_n) as usize];
-        let start = std::time::Instant::now();
         parallelize(&mut twiddle_lut, |twiddle_lut, start| {
             let mut w_n = omega.pow_vartime([start as u64, 0, 0, 0]);
             for twiddle_lut in twiddle_lut.iter_mut() {
@@ -156,7 +155,6 @@ fn generate_twiddle_lookup_table<F: Field>(
                 w_n *= omega;
             }
         });
-        println!("parallelizze time 7 : {:?}s", start.elapsed());
         return twiddle_lut;
     }
 
@@ -176,7 +174,6 @@ fn generate_twiddle_lookup_table<F: Field>(
         },
     );
     let high_degree_omega = omega.pow_vartime([(1 << sparse_degree) as u64, 0, 0, 0]);
-    let start = std::time::Instant::now();
     parallelize(
         &mut twiddle_lut[low_degree_lut_len..],
         |twiddle_lut, start| {
@@ -187,7 +184,6 @@ fn generate_twiddle_lookup_table<F: Field>(
             }
         },
     );
-    println!("parallelizze time 8 : {:?}s", start.elapsed());
     twiddle_lut
 }
 
@@ -219,7 +215,6 @@ fn parallel_fft<Scalar: Field, G: FftGroup<Scalar>>(a: &mut [G], omega: Scalar, 
     });
 
     // shuffle
-    let start = std::time::Instant::now();
     parallelize(a, |a, start| {
         for (idx, a) in a.iter_mut().enumerate() {
             let idx = start + idx;
@@ -228,7 +223,6 @@ fn parallel_fft<Scalar: Field, G: FftGroup<Scalar>>(a: &mut [G], omega: Scalar, 
             *a = tmp[j * split_m + i];
         }
     });
-    println!("parallelizze time 9 : {:?}s", start.elapsed());
     // sub fft
     let new_omega = omega.pow_vartime([split_m as u64, 0, 0, 0]);
     multicore::scope(|scope| {
@@ -241,22 +235,18 @@ fn parallel_fft<Scalar: Field, G: FftGroup<Scalar>>(a: &mut [G], omega: Scalar, 
 
     // copy & unshuffle
     let mask = (1 << log_split) - 1;
-    let start = std::time::Instant::now();
     parallelize(&mut tmp, |tmp, start| {
         for (idx, tmp) in tmp.iter_mut().enumerate() {
             let idx = start + idx;
             *tmp = a[idx];
         }
     });
-    println!("parallelizze time 10 : {:?}s", start.elapsed());
-    let start = std::time::Instant::now();
     parallelize(a, |a, start| {
         for (idx, a) in a.iter_mut().enumerate() {
             let idx = start + idx;
             *a = tmp[sub_n * (idx & mask) + (idx >> log_split)];
         }
     });
-    println!("parallelizze time 11 : {:?}s", start.elapsed());
 }
 
 /// This simple utility function will parallelize an operation that is to be
