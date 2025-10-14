@@ -6,12 +6,11 @@ use crate::arithmetic::parallelize;
 use crate::helpers::SerdePrimeField;
 use crate::plonk::Assigned;
 use crate::SerdeFormat;
-use group::ff::{BatchInvert, Field, PrimeField};
+use group::ff::{BatchInvert, Field};
 #[cfg(feature = "parallel-poly-read")]
 use maybe_rayon::{iter::ParallelIterator, prelude::ParallelSlice};
 use rand_core::RngCore;
-use crate::icicle::{c_scalars_from_device_vec, device_vec_from_c_scalars, inplace_add, inplace_invert, inplace_sub, inplace_scalar_mul};
-use icicle_runtime::stream::IcicleStream;
+use crate::icicle::{c_scalars_from_device_vec, device_vec_from_c_scalars, inplace_invert, inplace_sub};
 
 
 use std::fmt::Debug;
@@ -320,53 +319,34 @@ impl<F: Field> Polynomial<Assigned<F>, LagrangeCoeff> {
     }
 }
 
-impl<'a, F: Field + PrimeField, B: Basis> Add<&'a Polynomial<F, B>> for Polynomial<F, B> {
+impl<'a, F: Field, B: Basis> Add<&'a Polynomial<F, B>> for Polynomial<F, B> {
     type Output = Polynomial<F, B>;
 
     fn add(mut self, rhs: &'a Polynomial<F, B>) -> Polynomial<F, B> {
         let start = std::time::Instant::now();
-        let mut stream = IcicleStream::create().unwrap();
-        log::info!("parallelizze time 4 -- gpu started {:?}", start.elapsed());
+        parallelize(&mut self.values, |lhs, start| {
+            for (lhs, rhs) in lhs.iter_mut().zip(rhs.values[start..].iter()) {
+                *lhs += *rhs;
+            }
+        });
         
-        // Transfer both polynomials to GPU
-        let mut d_lhs = device_vec_from_c_scalars(&self.values, &stream);
-        let d_rhs = device_vec_from_c_scalars(&rhs.values, &stream);
-        log::info!("parallelizze time 4 -- gpu polynomials transferred {:?}", start.elapsed());
-        // Perform addition on GPU: d_lhs += d_rhs
-        inplace_add(&mut d_lhs, &d_rhs, &stream);
-        log::info!("parallelizze time 4 -- gpu addition completed {:?}", start.elapsed());
-        // Transfer result back to CPU
-        self.values = c_scalars_from_device_vec(&mut d_lhs, &stream);
-        log::info!("parallelizze time 4 -- gpu result transferred {:?}", start.elapsed());
-        stream.synchronize().unwrap();
-        stream.destroy().unwrap();
-        
-        println!("parallelizze time 4 -- gpu passed : {:?}s", start.elapsed());
+        println!("parallelizze time 4 --  passed : {:?}s", start.elapsed());
         self
     }
 }
 
-impl<'a, F: Field + PrimeField, B: Basis> Sub<&'a Polynomial<F, B>> for Polynomial<F, B> {
+impl<'a, F: Field, B: Basis> Sub<&'a Polynomial<F, B>> for Polynomial<F, B> {
     type Output = Polynomial<F, B>;
 
     fn sub(mut self, rhs: &'a Polynomial<F, B>) -> Polynomial<F, B> {
         let start = std::time::Instant::now();
-        let mut stream = IcicleStream::create().unwrap();
-        log::info!("parallelizze time 5 -- gpu started {:?}", start.elapsed());
-        // Transfer both polynomials to GPU
-        let mut d_lhs = device_vec_from_c_scalars(&self.values, &stream);
-        let d_rhs = device_vec_from_c_scalars(&rhs.values, &stream);
-        log::info!("parallelizze time 5 -- gpu polynomials transferred {:?}", start.elapsed());
-        // Perform subtraction on GPU: d_lhs -= d_rhs
-        inplace_sub(&mut d_lhs, &d_rhs, &stream);
-        log::info!("parallelizze time 5 -- gpu subtraction completed {:?}", start.elapsed());
-        // Transfer result back to CPU
-        self.values = c_scalars_from_device_vec(&mut d_lhs, &stream);
-        log::info!("parallelizze time 5 -- gpu result transferred {:?}", start.elapsed());
-        stream.synchronize().unwrap();
-        stream.destroy().unwrap();
+        parallelize(&mut self.values, |lhs, start| {
+            for (lhs, rhs) in lhs.iter_mut().zip(rhs.values[start..].iter()) {
+                *lhs -= *rhs;
+            }
+        });
         
-        println!("parallelizze time 5 -- gpu passed : {:?}s", start.elapsed());
+        println!("parallelizze time 5 --  passed : {:?}s", start.elapsed());
         self
     }
 }
@@ -387,7 +367,7 @@ impl<F: Field> Polynomial<F, LagrangeCoeff> {
     }
 }
 
-impl<F: Field + PrimeField, B: Basis> Mul<F> for Polynomial<F, B> {
+impl<F: Field, B: Basis> Mul<F> for Polynomial<F, B> {
     type Output = Polynomial<F, B>;
 
     fn mul(mut self, rhs: F) -> Polynomial<F, B> {
@@ -402,22 +382,13 @@ impl<F: Field + PrimeField, B: Basis> Mul<F> for Polynomial<F, B> {
         }
 
         let start = std::time::Instant::now();
-        let mut stream = IcicleStream::create().unwrap();
-        log::info!("parallelizze time 6 -- gpu started {:?}", start.elapsed());
-        // Transfer polynomial to GPU
-        let mut d_lhs = device_vec_from_c_scalars(&self.values, &stream);
-        let d_rhs = device_vec_from_c_scalars(&[rhs], &stream);
-        log::info!("parallelizze time 6 -- gpu polynomials transferred {:?}", start.elapsed());
-        // Perform scalar multiplication on GPU: d_lhs *= rhs
-        inplace_scalar_mul(&mut d_lhs, &d_rhs, &stream);
-        log::info!("parallelizze time 6 -- gpu scalar multiplication completed {:?}", start.elapsed());
-        // Transfer result back to CPU
-        self.values = c_scalars_from_device_vec(&mut d_lhs, &stream);
-        log::info!("parallelizze time 6 -- gpu result transferred {:?}", start.elapsed());
-        stream.synchronize().unwrap();
-        stream.destroy().unwrap();
+        parallelize(&mut self.values, |lhs, _| {
+            for lhs in lhs.iter_mut() {
+                *lhs *= rhs;
+            }
+        });
 
-        println!("parallelizze time 6 -- gpu passed : {:?}s", start.elapsed());
+        println!("parallelizze time 6 --  : {:?}s", start.elapsed());
         self
     }
 }
