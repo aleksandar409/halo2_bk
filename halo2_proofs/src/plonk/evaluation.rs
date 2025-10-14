@@ -506,6 +506,7 @@ impl<C: CurveAffine> Evaluator<C> {
                     let last_set = sets.last().unwrap();
 
                     // Permutation constraints
+                    let start = std::time::Instant::now();
                     parallelize(&mut values, |values, start| {
                         let mut beta_term = extended_omega.pow_vartime([start as u64, 0, 0, 0]);
                         for (i, value) in values.iter_mut().enumerate() {
@@ -574,6 +575,7 @@ impl<C: CurveAffine> Evaluator<C> {
                             beta_term *= &extended_omega;
                         }
                     });
+                    println!("parallelizze time 12 : {:?}s", start.elapsed());
                 }
             }
 
@@ -934,6 +936,7 @@ impl<C: CurveAffine> Evaluator<C> {
                     let product_coset = pk.vk.domain.coeff_to_extended(&shuffle.product_poly, &IcicleStream::default());
 
                     // Shuffle constraints
+                    let start = std::time::Instant::now();
                     parallelize(&mut values, |values, start| {
                         let input_evaluator = &self.shuffles[2 * n];
                         let shuffle_evaluator = &self.shuffles[2 * n + 1];
@@ -989,6 +992,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                         - product_coset[idx] * input_value)
                         }
                     });
+                    println!("parallelizze time 13 : {:?}s", start.elapsed());
                 }
             }
         }
@@ -1233,6 +1237,7 @@ pub fn evaluate<F: Field, B: Basis>(
 ) -> Vec<F> {
     let mut values = vec![F::ZERO; size];
     let isize = size as i32;
+    let start = std::time::Instant::now();
     parallelize(&mut values, |values, start| {
         for (i, value) in values.iter_mut().enumerate() {
             let idx = start + i;
@@ -1259,5 +1264,6 @@ pub fn evaluate<F: Field, B: Basis>(
             );
         }
     });
+    println!("parallelizze time 14 : {:?}s", start.elapsed());
     values
 }

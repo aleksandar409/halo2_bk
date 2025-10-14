@@ -65,6 +65,7 @@ impl<'a, C: CurveAffine> CommitmentExtension<'a, C> {
     fn quotient_contribution(&self) -> Polynomial<C::Scalar, Coeff> {
         let len = self.low_degree_equivalent.len();
         let mut p_x = self.commitment.get().poly.clone();
+        let start = std::time::Instant::now();
         parallelize(&mut p_x.values[0..len], |lhs, start| {
             for (lhs, rhs) in lhs
                 .iter_mut()
@@ -73,6 +74,7 @@ impl<'a, C: CurveAffine> CommitmentExtension<'a, C> {
                 *lhs -= *rhs;
             }
         });
+        println!("parallelizze time 49 : {:?}s", start.elapsed());
         p_x
     }
 }

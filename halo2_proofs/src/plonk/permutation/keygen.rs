@@ -331,18 +331,20 @@ pub(crate) fn build_pk<'params, C: CurveAffine, P: Params<'params, C>>(
     let mut omega_powers = vec![C::Scalar::ZERO; params.n() as usize];
     {
         let omega = domain.get_omega();
+        let start = std::time::Instant::now();
         parallelize(&mut omega_powers, |o, start| {
             let mut cur = omega.pow_vartime([start as u64]);
             for v in o.iter_mut() {
                 *v = cur;
                 cur *= &omega;
             }
-        })
+        });
+        println!("parallelizze time 18 : {:?}s", start.elapsed());
     }
-
     // Compute [omega_powers * \delta^0, omega_powers * \delta^1, ..., omega_powers * \delta^m]
     let mut deltaomega = vec![omega_powers; p.columns.len()];
     {
+        let start = std::time::Instant::now();
         parallelize(&mut deltaomega, |o, start| {
             let mut cur = C::Scalar::DELTA.pow_vartime([start as u64]);
             for omega_powers in o.iter_mut() {
@@ -352,11 +354,12 @@ pub(crate) fn build_pk<'params, C: CurveAffine, P: Params<'params, C>>(
                 cur *= &C::Scalar::DELTA;
             }
         });
+        println!("parallelizze time 19 : {:?}s", start.elapsed());
     }
-
     // Compute permutation polynomials, convert to coset form.
     let mut permutations = vec![domain.empty_lagrange(); p.columns.len()];
     {
+        let start = std::time::Instant::now();
         parallelize(&mut permutations, |o, start| {
             for (x, permutation_poly) in o.iter_mut().enumerate() {
                 let i = start + x;
@@ -366,10 +369,12 @@ pub(crate) fn build_pk<'params, C: CurveAffine, P: Params<'params, C>>(
                 }
             }
         });
+        println!("parallelizze time 20 : {:?}s", start.elapsed());
     }
 
     let mut polys = vec![domain.empty_coeff(); p.columns.len()];
     {
+        let start = std::time::Instant::now();
         parallelize(&mut polys, |o, start| {
             for (x, poly) in o.iter_mut().enumerate() {
                 let i = start + x;
@@ -377,10 +382,12 @@ pub(crate) fn build_pk<'params, C: CurveAffine, P: Params<'params, C>>(
                 *poly = domain.lagrange_to_coeff(permutation_poly);
             }
         });
+        println!("parallelizze time 21 : {:?}s", start.elapsed());
     }
 
     let mut cosets = vec![domain.empty_extended(); p.columns.len()];
     {
+        let start = std::time::Instant::now();
         parallelize(&mut cosets, |o, start| {
             for (x, coset) in o.iter_mut().enumerate() {
                 let i = start + x;
@@ -388,6 +395,7 @@ pub(crate) fn build_pk<'params, C: CurveAffine, P: Params<'params, C>>(
                 *coset = domain.coeff_to_extended(&poly, &IcicleStream::default());
             }
         });
+        println!("parallelizze time 22 : {:?}s", start.elapsed());
     }
 
     ProvingKey {
@@ -407,18 +415,21 @@ pub(crate) fn build_vk<'params, C: CurveAffine, P: Params<'params, C>>(
     let mut omega_powers = vec![C::Scalar::ZERO; params.n() as usize];
     {
         let omega = domain.get_omega();
+        let start = std::time::Instant::now();
         parallelize(&mut omega_powers, |o, start| {
             let mut cur = omega.pow_vartime([start as u64]);
             for v in o.iter_mut() {
                 *v = cur;
                 cur *= &omega;
             }
-        })
+        });
+        println!("parallelizze time 23 : {:?}s", start.elapsed());
     }
 
     // Compute [omega_powers * \delta^0, omega_powers * \delta^1, ..., omega_powers * \delta^m]
     let mut deltaomega = vec![omega_powers; p.columns.len()];
     {
+        let start = std::time::Instant::now();
         parallelize(&mut deltaomega, |o, start| {
             let mut cur = C::Scalar::DELTA.pow_vartime([start as u64]);
             for omega_powers in o.iter_mut() {
@@ -428,12 +439,14 @@ pub(crate) fn build_vk<'params, C: CurveAffine, P: Params<'params, C>>(
                 cur *= &<C::Scalar as PrimeField>::DELTA;
             }
         });
+        println!("parallelizze time 24 : {:?}s", start.elapsed());
     }
 
     // Computes the permutation polynomial based on the permutation
     // description in the assembly.
     let mut permutations = vec![domain.empty_lagrange(); p.columns.len()];
     {
+        let start = std::time::Instant::now();
         parallelize(&mut permutations, |o, start| {
             for (x, permutation_poly) in o.iter_mut().enumerate() {
                 let i = start + x;
@@ -443,6 +456,7 @@ pub(crate) fn build_vk<'params, C: CurveAffine, P: Params<'params, C>>(
                 }
             }
         });
+        println!("parallelizze time 25 : {:?}s", start.elapsed());
     }
 
     // Pre-compute commitments for the URS.

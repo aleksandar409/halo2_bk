@@ -249,6 +249,7 @@ impl<C: CurveAffine> Permuted<C> {
         // and i is the ith row of the expression.
         let mut lookup_product = vec![C::Scalar::ZERO; params.n() as usize];
         // Denominator uses the permuted input expression and permuted table expression
+        let start = std::time::Instant::now();
         parallelize(&mut lookup_product, |lookup_product, start| {
             for ((lookup_product, permuted_input_value), permuted_table_value) in lookup_product
                 .iter_mut()
@@ -258,7 +259,7 @@ impl<C: CurveAffine> Permuted<C> {
                 *lookup_product = (*beta + permuted_input_value) * &(*gamma + permuted_table_value);
             }
         });
-
+        println!("parallelizze time 16 : {:?}s", start.elapsed());
         // Batch invert to obtain the denominators for the lookup product
         // polynomials
         lookup_product = icicle_invert(&lookup_product, &stream);
@@ -266,6 +267,7 @@ impl<C: CurveAffine> Permuted<C> {
         // Finish the computation of the entire fraction by computing the numerators
         // (\theta^{m-1} a_0(\omega^i) + \theta^{m-2} a_1(\omega^i) + ... + \theta a_{m-2}(\omega^i) + a_{m-1}(\omega^i) + \beta)
         // * (\theta^{m-1} s_0(\omega^i) + \theta^{m-2} s_1(\omega^i) + ... + \theta s_{m-2}(\omega^i) + s_{m-1}(\omega^i) + \gamma)
+        let start = std::time::Instant::now();
         parallelize(&mut lookup_product, |product, start| {
             for (i, product) in product.iter_mut().enumerate() {
                 let i = i + start;
@@ -274,7 +276,7 @@ impl<C: CurveAffine> Permuted<C> {
                 *product *= &(self.compressed_table_expression[i] + &*gamma);
             }
         });
-
+        println!("parallelizze time 17 : {:?}s", start.elapsed());
         // The product vector is a vector of products of fractions of the form
         //
         // Numerator: (\theta^{m-1} a_0(\omega^i) + \theta^{m-2} a_1(\omega^i) + ... + \theta a_{m-2}(\omega^i) + a_{m-1}(\omega^i) + \beta)

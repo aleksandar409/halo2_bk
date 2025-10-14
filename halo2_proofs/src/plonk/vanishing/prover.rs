@@ -73,13 +73,14 @@ impl<C: CurveAffine> Argument<C> {
             }))
             .collect::<HashMap<_, _>>();
 
+        let start = std::time::Instant::now();
         parallelize(&mut rand_vec, |chunk, offset| {
             let mut rng = thread_seeds[&offset].clone();
             chunk
                 .iter_mut()
                 .for_each(|v| *v = C::Scalar::random(&mut rng));
         });
-
+        println!("parallelizze time 30 : {:?}s", start.elapsed());
         let random_poly: Polynomial<C::Scalar, Coeff> = domain.coeff_from_vec(rand_vec);
 
         // Sample a random blinding factor

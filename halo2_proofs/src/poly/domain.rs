@@ -225,11 +225,13 @@ impl<F: WithSmallOrderMulGroup<3>> EvaluationDomain<F> {
         // transpose the values in parallel
         let mut transposed = vec![vec![F::ZERO; values.len()]; self.n as usize];
         values.into_iter().enumerate().for_each(|(i, p)| {
+            let start = std::time::Instant::now();
             parallelize(&mut transposed, |transposed, start| {
                 for (transposed, p) in transposed.iter_mut().zip(p.values[start..].iter()) {
                     transposed[i] = *p;
                 }
             });
+            println!("parallelizze time 31 : {:?}s", start.elapsed());
         });
 
         Polynomial {
@@ -251,11 +253,13 @@ impl<F: WithSmallOrderMulGroup<3>> EvaluationDomain<F> {
         // transpose the values in parallel
         let mut transposed = vec![vec![F::ZERO; values.len()]; self.n as usize];
         values.into_iter().enumerate().for_each(|(i, p)| {
+            let start = std::time::Instant::now();
             parallelize(&mut transposed, |transposed, start| {
                 for (transposed, p) in transposed.iter_mut().zip(p.values[start..].iter()) {
                     transposed[i] = *p;
                 }
             });
+            println!("parallelizze time 32 : {:?}s", start.elapsed());
         });
 
         Polynomial {
@@ -528,11 +532,13 @@ impl<F: WithSmallOrderMulGroup<3>> EvaluationDomain<F> {
             let mut a_poly: Vec<F> = {
                 let mut transposed = vec![vec![F::ZERO; a_parts.len()]; self.n as usize];
                 a_parts.into_iter().enumerate().for_each(|(j, p)| {
+                    let start = std::time::Instant::now();
                     parallelize(&mut transposed, |transposed, start| {
                         for (transposed, p) in transposed.iter_mut().zip(p.values[start..].iter()) {
                             transposed[j] = *p;
                         }
                     });
+                    println!("parallelizze time 33 : {:?}s", start.elapsed());
                 });
                 transposed.into_iter().flatten().collect()
             };
@@ -541,11 +547,13 @@ impl<F: WithSmallOrderMulGroup<3>> EvaluationDomain<F> {
             ifft_divisor = ifft_divisor + ifft_divisor;
             omega_inv = omega_inv * omega_inv;
 
+            let start = std::time::Instant::now();
             parallelize(&mut result[0..(self.n << i) as usize], |result, start| {
                 for (other, current) in result.iter_mut().zip(a_poly[start..].iter()) {
                     *other += current;
                 }
             });
+            println!("parallelizze time 34 : {:?}s", start.elapsed());
         }
         let data = self.get_fft_data(result.len());
         best_fft(
@@ -555,11 +563,13 @@ impl<F: WithSmallOrderMulGroup<3>> EvaluationDomain<F> {
             data,
             false,
         );
+        let start = std::time::Instant::now();
         parallelize(&mut result_poly.values, |values, start| {
             for (value, other) in values.iter_mut().zip(result[start..].iter()) {
                 *value += other;
             }
         });
+        println!("parallelizze time 35 : {:?}s", start.elapsed());
         result_poly
     }
 
@@ -573,13 +583,14 @@ impl<F: WithSmallOrderMulGroup<3>> EvaluationDomain<F> {
 
         // Divide to obtain the quotient polynomial in the coset evaluation
         // domain.
+        let start = std::time::Instant::now();
         parallelize(&mut a.values, |h, mut index| {
             for h in h {
                 *h *= &self.t_evaluations[index % self.t_evaluations.len()];
                 index += 1;
             }
         });
-
+        println!("parallelizze time 36 : {:?}s", start.elapsed());
         Polynomial {
             values: a.values,
             _marker: PhantomData,
@@ -599,6 +610,7 @@ impl<F: WithSmallOrderMulGroup<3>> EvaluationDomain<F> {
         } else {
             [self.g_coset_inv, self.g_coset]
         };
+        let start = std::time::Instant::now();
         parallelize(a, |a, mut index| {
             for a in a {
                 // Distribute powers to move into/from coset
@@ -609,12 +621,14 @@ impl<F: WithSmallOrderMulGroup<3>> EvaluationDomain<F> {
                 index += 1;
             }
         });
+        println!("parallelizze time 37 : {:?}s", start.elapsed());
     }
 
     /// Given a slice of group elements `[a_0, a_1, a_2, ...]`, this returns
     /// `[a_0, [c]a_1, [c^2]a_2, [c^3]a_3, [c^4]a_4, ...]`,
     ///
     fn distribute_powers(&self, a: &mut [F], c: F) {
+        let start = std::time::Instant::now();
         parallelize(a, |a, index| {
             let mut c_power = c.pow_vartime([index as u64]);
             for a in a {
@@ -622,18 +636,21 @@ impl<F: WithSmallOrderMulGroup<3>> EvaluationDomain<F> {
                 c_power *= c;
             }
         });
+        println!("parallelizze time 38 : {:?}s", start.elapsed());
     }
 
     fn ifft(&self, a: &mut [F], omega_inv: F, log_n: u32, divisor: F) {
         let fft_data = self.get_fft_data(a.len());
         crate::fft::parallel::fft(a, omega_inv, log_n, fft_data, true);
         // self.fft_inner(a, omega_inv, log_n, true);
+        let start = std::time::Instant::now();
         parallelize(a, |a, _| {
             for a in a {
                 // Finish iFFT
                 *a *= &divisor;
             }
         });
+        println!("parallelizze time 39 : {:?}s", start.elapsed());
     }
 
     /// Get the size of the domain

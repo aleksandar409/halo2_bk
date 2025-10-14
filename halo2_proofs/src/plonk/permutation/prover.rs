@@ -102,6 +102,7 @@ impl Argument {
                     Any::Fixed => fixed,
                     Any::Instance => instance,
                 };
+                let start = std::time::Instant::now();
                 parallelize(&mut modified_values, |modified_values, start| {
                     for ((modified_values, value), permuted_value) in modified_values
                         .iter_mut()
@@ -111,6 +112,7 @@ impl Argument {
                         *modified_values *= &(*beta * permuted_value + &*gamma + value);
                     }
                 });
+                println!("parallelizze time 26 : {:?}s", start.elapsed());
             }
 
             // Invert to obtain the denominator for the permutation product polynomial
@@ -124,6 +126,7 @@ impl Argument {
                     Any::Fixed => fixed,
                     Any::Instance => instance,
                 };
+                let start = std::time::Instant::now();
                 parallelize(&mut modified_values, |modified_values, start| {
                     let mut deltaomega = deltaomega * &omega.pow_vartime([start as u64, 0, 0, 0]);
                     for (modified_values, value) in modified_values
@@ -135,6 +138,7 @@ impl Argument {
                         deltaomega *= &omega;
                     }
                 });
+                println!("parallelizze time 27 : {:?}s", start.elapsed());
                 deltaomega *= &<C::Scalar as PrimeField>::DELTA;
             }
 

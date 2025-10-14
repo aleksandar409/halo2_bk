@@ -95,6 +95,7 @@ where
         let s = <E::Fr>::random(rng);
 
         let mut g_projective = vec![E::G1::identity(); n as usize];
+        let start = std::time::Instant::now();
         parallelize(&mut g_projective, |g, start| {
             let mut current_g: E::G1 = g1.into();
             current_g *= s.pow_vartime([start as u64]);
@@ -103,12 +104,14 @@ where
                 current_g *= s;
             }
         });
-
+        println!("parallelizze time 43 : {:?}s", start.elapsed());
         let g = {
             let mut g = vec![E::G1Affine::identity(); n as usize];
+            let start = std::time::Instant::now();
             parallelize(&mut g, |g, starts| {
                 E::G1::batch_normalize(&g_projective[starts..(starts + g.len())], g);
             });
+            println!("parallelizze time 44 : {:?}s", start.elapsed());
             g
         };
 
@@ -121,6 +124,7 @@ where
             .invert()
             .expect("inversion should be ok for n = 1<<k");
         let multiplier = (s.pow_vartime([n]) - E::Fr::ONE) * n_inv;
+        let start = std::time::Instant::now();
         parallelize(&mut g_lagrange_projective, |g, start| {
             for (idx, g) in g.iter_mut().enumerate() {
                 let offset = start + idx;
@@ -129,13 +133,16 @@ where
                 *g = g1 * scalar;
             }
         });
+        println!("parallelizze time 45 : {:?}s", start.elapsed());
 
         let g_lagrange = {
             let mut g_lagrange = vec![E::G1Affine::identity(); n as usize];
+            let start = std::time::Instant::now();
             parallelize(&mut g_lagrange, |g_lagrange, start| {
                 let end = start + g_lagrange.len();
                 E::G1::batch_normalize(&g_lagrange_projective[start..end], g_lagrange);
             });
+            println!("parallelizze time 46 : {:?}s", start.elapsed());
             drop(g_lagrange_projective);
             g_lagrange
         };
@@ -255,6 +262,7 @@ where
                         }
 
                         let mut points = vec![Option::<E::G1Affine>::None; n];
+                        let start = std::time::Instant::now();
                         parallelize(&mut points, |points, chunks| {
                             for (i, point) in points.iter_mut().enumerate() {
                                 *point = Option::from(E::G1Affine::from_bytes(
@@ -262,6 +270,7 @@ where
                                 ));
                             }
                         });
+                        println!("parallelizze time 47 : {:?}s", start.elapsed());
                         Ok(points)
                     };
 

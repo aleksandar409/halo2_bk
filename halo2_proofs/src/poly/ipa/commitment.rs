@@ -182,6 +182,7 @@ impl<'params, C: CurveAffine> ParamsProver<'params, C> for ParamsIPA<C> {
             let mut g = Vec::with_capacity(n as usize);
             g.resize(n as usize, C::Curve::identity());
 
+            let start = std::time::Instant::now();
             parallelize(&mut g, move |g, start| {
                 let hasher = C::CurveExt::hash_to_curve("Halo2-Parameters");
 
@@ -194,15 +195,17 @@ impl<'params, C: CurveAffine> ParamsProver<'params, C> for ParamsIPA<C> {
                     *g = hasher(&message);
                 }
             });
-
+            println!("parallelizze time 40 : {:?}s", start.elapsed());
             g
         };
 
         let g = {
             let mut g = vec![C::identity(); n as usize];
+            let start = std::time::Instant::now();
             parallelize(&mut g, |g, starts| {
                 C::Curve::batch_normalize(&g_projective[starts..(starts + g.len())], g);
             });
+            println!("parallelizze time 41 : {:?}s", start.elapsed());
             g
         };
 

@@ -324,12 +324,13 @@ impl<'a, F: Field, B: Basis> Add<&'a Polynomial<F, B>> for Polynomial<F, B> {
     type Output = Polynomial<F, B>;
 
     fn add(mut self, rhs: &'a Polynomial<F, B>) -> Polynomial<F, B> {
+        let start = std::time::Instant::now();
         parallelize(&mut self.values, |lhs, start| {
             for (lhs, rhs) in lhs.iter_mut().zip(rhs.values[start..].iter()) {
                 *lhs += *rhs;
             }
         });
-
+        println!("parallelizze time 4 : {:?}s", start.elapsed());
         self
     }
 }
@@ -338,12 +339,13 @@ impl<'a, F: Field, B: Basis> Sub<&'a Polynomial<F, B>> for Polynomial<F, B> {
     type Output = Polynomial<F, B>;
 
     fn sub(mut self, rhs: &'a Polynomial<F, B>) -> Polynomial<F, B> {
+        let start = std::time::Instant::now();
         parallelize(&mut self.values, |lhs, start| {
             for (lhs, rhs) in lhs.iter_mut().zip(rhs.values[start..].iter()) {
                 *lhs -= *rhs;
             }
         });
-
+        println!("parallelizze time 5 : {:?}s", start.elapsed());
         self
     }
 }
@@ -378,12 +380,13 @@ impl<F: Field, B: Basis> Mul<F> for Polynomial<F, B> {
             return self;
         }
 
+        let start = std::time::Instant::now();
         parallelize(&mut self.values, |lhs, _| {
             for lhs in lhs.iter_mut() {
                 *lhs *= rhs;
             }
         });
-
+        println!("parallelizze time 6 : {:?}s", start.elapsed());
         self
     }
 }

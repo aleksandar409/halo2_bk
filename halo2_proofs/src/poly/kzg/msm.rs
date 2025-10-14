@@ -65,11 +65,13 @@ where
 
     fn scale(&mut self, factor: E::Fr) {
         if !self.scalars.is_empty() {
+            let start = std::time::Instant::now();
             parallelize(&mut self.scalars, |scalars, _| {
                 for other_scalar in scalars {
                     *other_scalar *= &factor;
                 }
-            })
+            });
+            println!("parallelizze time 48 : {:?}s", start.elapsed());
         }
     }
 
