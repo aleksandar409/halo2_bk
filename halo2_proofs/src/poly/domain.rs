@@ -537,7 +537,9 @@ impl<F: WithSmallOrderMulGroup<3>> EvaluationDomain<F> {
                 transposed.into_iter().flatten().collect()
             };
 
+            let start = std::time::Instant::now();
             self.ifft(&mut a_poly, omega_inv, self.k + i as u32, ifft_divisor);
+            println!("ifftt time : {:?}s", start.elapsed());
             ifft_divisor = ifft_divisor + ifft_divisor;
             omega_inv = omega_inv * omega_inv;
 
