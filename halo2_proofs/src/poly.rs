@@ -325,7 +325,7 @@ impl<'a, F: Field + PrimeField, B: Basis> Add<&'a Polynomial<F, B>> for Polynomi
 
     fn add(mut self, rhs: &'a Polynomial<F, B>) -> Polynomial<F, B> {
         let start = std::time::Instant::now();
-        let stream = IcicleStream::create().unwrap();
+        let mut stream = IcicleStream::create().unwrap();
         
         // Transfer both polynomials to GPU
         let mut d_lhs = device_vec_from_c_scalars(&self.values, &stream);
@@ -350,7 +350,7 @@ impl<'a, F: Field + PrimeField, B: Basis> Sub<&'a Polynomial<F, B>> for Polynomi
 
     fn sub(mut self, rhs: &'a Polynomial<F, B>) -> Polynomial<F, B> {
         let start = std::time::Instant::now();
-        let stream = IcicleStream::create().unwrap();
+        let mut stream = IcicleStream::create().unwrap();
         
         // Transfer both polynomials to GPU
         let mut d_lhs = device_vec_from_c_scalars(&self.values, &stream);
@@ -401,7 +401,7 @@ impl<F: Field + PrimeField, B: Basis> Mul<F> for Polynomial<F, B> {
         }
 
         let start = std::time::Instant::now();
-        let stream = IcicleStream::create().unwrap();
+        let mut stream = IcicleStream::create().unwrap();
         
         // Transfer polynomial to GPU
         let mut d_lhs = device_vec_from_c_scalars(&self.values, &stream);
