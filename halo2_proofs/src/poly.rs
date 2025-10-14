@@ -6,12 +6,12 @@ use crate::arithmetic::parallelize;
 use crate::helpers::SerdePrimeField;
 use crate::plonk::Assigned;
 use crate::SerdeFormat;
-use group::ff::{BatchInvert, Field};
+use group::ff::{BatchInvert, Field, PrimeField};
 #[cfg(feature = "parallel-poly-read")]
 use maybe_rayon::{iter::ParallelIterator, prelude::ParallelSlice};
 use rand_core::RngCore;
 use crate::icicle::{c_scalars_from_device_vec, device_vec_from_c_scalars, inplace_invert, inplace_sub};
-
+use crate::icicle_runtime::stream::IcicleStream;
 
 use std::fmt::Debug;
 use std::io;
