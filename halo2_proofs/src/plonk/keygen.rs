@@ -349,12 +349,10 @@ where
             .map(|poly| vk.domain.lagrange_from_vec(poly)),
     );
 
-    let start = std::time::Instant::now();
     let fixed_polys: Vec<_> = fixed
         .iter()
         .map(|poly| vk.domain.lagrange_to_coeff(poly.clone()))
         .collect();
-    println!("lagrangee_to_coeff time : 1 : {}s", start.elapsed().as_millis());
 
     let fixed_cosets: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = fixed_polys
         .iter()
@@ -369,9 +367,7 @@ where
     // TODO: this can be done more efficiently
     let mut l0 = vk.domain.empty_lagrange();
     l0[0] = C::Scalar::ONE;
-    let start = std::time::Instant::now();
     let l0 = vk.domain.lagrange_to_coeff(l0);
-    println!("lagrangee_to_coeff time : 2 : {}s", start.elapsed().as_millis());
     let l0 = vk.domain.coeff_to_extended(&l0, &IcicleStream::default());
 
     // Compute l_blind(X) which evaluates to 1 for each blinding factor row
@@ -380,18 +376,14 @@ where
     for evaluation in l_blind[..].iter_mut().rev().take(cs.blinding_factors()) {
         *evaluation = C::Scalar::ONE;
     }
-    let start = std::time::Instant::now();
     let l_blind = vk.domain.lagrange_to_coeff(l_blind);
-    println!("lagrangee_to_coeff time : 3 : {}s", start.elapsed().as_millis());
     let l_blind = vk.domain.coeff_to_extended(&l_blind, &IcicleStream::default());
 
     // Compute l_last(X) which evaluates to 1 on the first inactive row (just
     // before the blinding factors) and 0 otherwise over the domain
     let mut l_last = vk.domain.empty_lagrange();
     l_last[params.n() as usize - cs.blinding_factors() - 1] = C::Scalar::ONE;
-    let start = std::time::Instant::now();
     let l_last = vk.domain.lagrange_to_coeff(l_last);
-    println!("lagrangee_to_coeff time : 4 : {}s", start.elapsed().as_millis());
     let l_last = vk.domain.coeff_to_extended(&l_last, &IcicleStream::default());
 
     // Compute l_active_row(X)

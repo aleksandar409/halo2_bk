@@ -461,9 +461,7 @@ mod test {
             *a = Fr::from(i as u64);
         }
 
-        let start = std::time::Instant::now();
         let b = domain.lagrange_to_coeff(a.clone());
-        println!("lagrangee_to_coeff time : 12 : {}s", start.elapsed().as_millis());
 
         let alpha = Blind(Fr::random(OsRng));
 

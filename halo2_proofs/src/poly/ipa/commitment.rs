@@ -273,9 +273,7 @@ mod test {
             *a = Fq::from(i as u64);
         }
 
-        let start = std::time::Instant::now();
         let b = domain.lagrange_to_coeff(a.clone());
-        println!("lagrangee_to_coeff time : 10 : {}s", start.elapsed().as_millis());
 
         let alpha = Blind(Fq::random(OsRng));
 
@@ -300,9 +298,7 @@ mod test {
             *a = Fp::from(i as u64);
         }
 
-        let start = std::time::Instant::now();
         let b = domain.lagrange_to_coeff(a.clone());
-        println!("lagrangee_to_coeff time : 11 : {}s", start.elapsed().as_millis());
 
         let alpha = Blind(Fp::random(OsRng));
 

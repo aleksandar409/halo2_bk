@@ -142,13 +142,16 @@ where
             }
 
             let start = std::time::Instant::now();
+            let mut stream = IcicleStream::create().unwrap();
             let instance_polys: Vec<_> = instance_values
                 .iter()
                 .map(|poly| {
                     let lagrange_vec = domain.lagrange_from_vec(poly.to_vec());
-                    domain.lagrange_to_coeff(lagrange_vec)
+                    domain.lagrange_to_coeff_stream(lagrange_vec, &stream)
                 })
                 .collect();
+            stream.synchronize().unwrap();
+            stream.destroy().unwrap();
             println!("lagrangee_to_coeff time : 5 : {}s", start.elapsed().as_millis());
             Ok(InstanceSingle {
                 instance_values,
@@ -597,6 +600,7 @@ where
     log::info!("y collection took {:?}", start.elapsed());
     let start = Instant::now();
     let start = std::time::Instant::now();
+    let mut stream = IcicleStream::create().unwrap();
     let advice: Vec<AdviceSingle<Scheme::Curve, Coeff>> = advice
         .into_iter()
         .map(
@@ -607,13 +611,15 @@ where
                 AdviceSingle {
                     advice_polys: advice_polys
                         .into_iter()
-                        .map(|poly| domain.lagrange_to_coeff(poly))
+                        .map(|poly| domain.lagrange_to_coeff_stream(poly, &stream))
                         .collect::<Vec<_>>(),
                     advice_blinds,
                 }
             },
         )
         .collect();
+    stream.synchronize().unwrap();
+    stream.destroy().unwrap();
     println!("lagrangee_to_coeff time : 6 : {}s", start.elapsed().as_millis());
     
     log::info!("h collection took {:?}", start.elapsed());
