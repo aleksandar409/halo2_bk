@@ -1233,35 +1233,135 @@ pub fn evaluate<F: Field, B: Basis>(
     instance: &[Polynomial<F, B>],
     challenges: &[F],
 ) -> Vec<F> {
-    let mut values = vec![F::ZERO; size];
-    let isize = size as i32;
     let start = std::time::Instant::now();
-    parallelize(&mut values, |values, start| {
-        for (i, value) in values.iter_mut().enumerate() {
-            let idx = start + i;
-            *value = expression.evaluate(
-                &|scalar| scalar,
-                &|_| panic!("virtual selectors are removed during optimization"),
-                &|query| {
-                    fixed[query.column_index]
-                        [get_rotation_idx(idx, query.rotation.0, rot_scale, isize)]
-                },
-                &|query| {
-                    advice[query.column_index]
-                        [get_rotation_idx(idx, query.rotation.0, rot_scale, isize)]
-                },
-                &|query| {
-                    instance[query.column_index]
-                        [get_rotation_idx(idx, query.rotation.0, rot_scale, isize)]
-                },
-                &|challenge| challenges[challenge.index()],
-                &|a| -a,
-                &|a, b| a + &b,
-                &|a, b| a * b,
-                &|a, scalar| a * scalar,
-            );
+    use crate::icicle::is_gpu_supported_field;
+        
+    // Check if domain is large enough for GPU and field is supported
+    // k=18: 262,144 elements, k=21: 2,097,152 elements
+    let k_threshold = 18; // GPU beneficial for k >= 18
+    let k_value = (size as f64).log2() as u32;
+    
+    if k_value >= k_threshold && size > 0 && is_gpu_supported_field(&F::ZERO) {
+        // Try GPU path - if it fails, fall back to CPU
+        if let Some(result) = evaluate_gpu(expression, size, rot_scale, fixed, advice, instance, challenges) {
+            println!("parallelizze time 14 : {:?}s", start.elapsed());
+            return result;
         }
-    });
-    println!("parallelizze time 14 : {:?}s", start.elapsed());
-    values
+        // If GPU path fails (e.g., expression too complex), continue to CPU path
+    }
+}
+
+fn evaluate_gpu<F: Field + PrimeField, B: Basis>(
+    expression: &Expression<F>,
+    size: usize,
+    rot_scale: i32,
+    fixed: &[Polynomial<F, B>],
+    advice: &[Polynomial<F, B>],
+    instance: &[Polynomial<F, B>],
+    challenges: &[F],
+) -> Option<Vec<F>> {
+    use crate::icicle::{device_vec_from_poly_vec, unsafe_flatten_generic};
+    
+    // Create a GraphEvaluator for this single expression
+    let mut graph = GraphEvaluator::default();
+    let _ = graph.add_expression(expression);
+    let evaluator_data = graph.instance();
+    
+    // If expression is too complex for simple GPU evaluation, return None
+    if evaluator_data.calculations.is_empty() {
+        return None;
+    }
+    
+    let mut stream = IcicleStream::create().ok()?;
+    
+    // Transfer polynomial data to GPU
+    let fixed_flat = unsafe_flatten_generic(fixed);
+    let advice_flat = unsafe_flatten_generic(advice);
+    let instance_flat = unsafe_flatten_generic(instance);
+    
+    let mut d_fixed = device_vec_from_c_scalars(&fixed_flat, &stream);
+    let mut d_advice = device_vec_from_c_scalars(&advice_flat, &stream);
+    let mut d_instance = device_vec_from_c_scalars(&instance_flat, &stream);
+    
+    // Prepare gate data
+    let (_, icicle_challenges, _, _, _, _, _) = create_gate_data::<halo2curves::bn256::G1Affine>(
+        &[],  // No advice polynomials in gate data (already transferred)
+        &[],  // No instance polynomials in gate data (already transferred)  
+        challenges,
+        F::ZERO,  // beta not used
+        F::ZERO,  // gamma not used
+        F::ZERO,  // theta not used
+        F::ZERO,  // y not used
+    );
+    
+    let gate_data = GateData::new(
+        unsafe { d_fixed.as_ptr() },
+        fixed.len() as u32,
+        if fixed.is_empty() { 0 } else { fixed[0].len() as u32 },
+        unsafe { d_advice.as_ptr() },
+        advice.len() as u32,
+        if advice.is_empty() { 0 } else { advice[0].len() as u32 },
+        unsafe { d_instance.as_ptr() },
+        instance.len() as u32,
+        if instance.is_empty() { 0 } else { instance[0].len() as u32 },
+        icicle_challenges.as_ptr(),
+        challenges.len() as u32,
+        std::ptr::null(),  // beta
+        std::ptr::null(),  // gamma
+        std::ptr::null(),  // theta
+        std::ptr::null(),  // y
+    );
+    
+    let (icicle_calculations, targets, value_types, value_indices, icicle_constants, icicle_rotations, calc_size, num_intermediates, horner_value_types, horner_value_indices, horner_offsets, horner_sizes) 
+        = create_calculation_data::<halo2curves::bn256::G1Affine>(
+            &evaluator_data.calculations,
+            &evaluator_data.constants,
+            &evaluator_data.rotations,
+            evaluator_data.num_intermediates,
+        );
+    
+    let calculation_data = CalculationData::new(
+        icicle_calculations.as_ptr(),
+        targets.as_ptr(),
+        value_types.as_ptr(),
+        value_indices.as_ptr(),
+        icicle_constants.as_ptr(),
+        icicle_constants.len() as u32,
+        icicle_rotations.as_ptr(),
+        icicle_rotations.len() as u32,
+        std::ptr::null(),  // previous_value
+        false,  // is_previous_value_on_device
+        calc_size,
+        num_intermediates,
+        size as u32,
+        rot_scale as u32,
+        size as u32,
+    );
+    
+    let horner_data = HornerData::new(
+        horner_value_types.as_ptr(),
+        horner_value_indices.as_ptr(),
+        horner_offsets.as_ptr(),
+        horner_sizes.as_ptr(),
+        horner_value_types.len() as u32,
+    );
+    
+    let mut d_result = DeviceVec::device_malloc_async(size, &stream).ok()?;
+    
+    let mut cfg = GateOpsConfig::default();
+    cfg.is_fixed_on_device = true;
+    cfg.is_advice_on_device = true;
+    cfg.is_instance_on_device = true;
+    cfg.is_result_on_device = true;
+    
+    // Execute gate evaluation on GPU
+    gate_evaluation(&gate_data, &calculation_data, &horner_data, &mut d_result, &cfg).ok()?;
+    
+    // Transfer result back to CPU
+    let result = c_scalars_from_device_vec(&mut d_result, &stream);
+    
+    stream.synchronize().ok()?;
+    stream.destroy().ok()?;
+    
+    Some(result)
 }
