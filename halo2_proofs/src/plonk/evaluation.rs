@@ -1224,7 +1224,7 @@ impl<C: CurveAffine> GraphEvaluator<C> {
 }
 
 /// Simple evaluation of an expression
-pub fn evaluate<F: Field, B: Basis>(
+pub fn evaluate<F: Field + PrimeField, B: Basis>(
     expression: &Expression<F>,
     size: usize,
     rot_scale: i32,
@@ -1261,6 +1261,7 @@ fn evaluate_gpu<F: Field + PrimeField, B: Basis>(
     challenges: &[F],
 ) -> Option<Vec<F>> {
     use crate::icicle::{device_vec_from_poly_vec, unsafe_flatten_generic};
+    use icicle_runtime::stream::IcicleStream;
     
     // Create a GraphEvaluator for this single expression
     let mut graph = GraphEvaluator::default();

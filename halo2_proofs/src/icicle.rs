@@ -168,6 +168,32 @@ pub fn unsafe_flatten<C: CurveAffine>(poly_vec: &[Polynomial<C::Scalar, Extended
     result
 }
 
+/// unsafe flatten generic (works with any Basis)
+pub fn unsafe_flatten_generic<F: Field, B>(poly_vec: &[Polynomial<F, B>]) -> Vec<F> {
+    let total_size: usize = poly_vec.iter().map(|poly| poly.num_coeffs()).sum();
+    
+    let mut result: Vec<F> = Vec::with_capacity(total_size);
+
+    unsafe {
+        let result_ptr = result.as_mut_ptr();
+        let mut offset = 0;
+
+        for poly in poly_vec {
+            let poly_len = poly.num_coeffs();
+            let poly_ptr = poly.as_ptr();
+            
+            // Perform direct memory copy
+            ptr::copy_nonoverlapping(poly_ptr, result_ptr.add(offset), poly_len);
+            offset += poly_len;
+        }
+        
+        // Manually set the length of result
+        result.set_len(total_size);
+    }
+
+    result
+}
+
 /// create gate data
 pub fn create_gate_data<C: CurveAffine>(
     advice: &[Polynomial<C::Scalar, ExtendedLagrangeCoeff>],
