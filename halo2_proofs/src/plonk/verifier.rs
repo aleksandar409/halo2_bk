@@ -47,8 +47,8 @@ where
     }
 
     let start = std::time::Instant::now();
+    let mut stream = IcicleStream::create().unwrap();
     let instance_commitments = if V::QUERY_INSTANCE {
-        let mut stream = IcicleStream::create().unwrap();
         instances
             .iter()
             .map(|instance| {
@@ -67,11 +67,11 @@ where
                     .collect::<Result<Vec<_>, _>>()
             })
             .collect::<Result<Vec<_>, _>>()?;
-        stream.synchronize().unwrap();
-        stream.destroy().unwrap();
     } else {
         vec![vec![]; instances.len()]
     };
+    stream.synchronize().unwrap();
+    stream.destroy().unwrap();
     println!("committ_lagrange_with_stream time : 4 : {}s", start.elapsed().as_secs_f64());
 
     let num_proofs = instance_commitments.len();
