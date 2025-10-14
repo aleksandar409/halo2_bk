@@ -10,7 +10,7 @@ use group::ff::{BatchInvert, Field, PrimeField};
 #[cfg(feature = "parallel-poly-read")]
 use maybe_rayon::{iter::ParallelIterator, prelude::ParallelSlice};
 use rand_core::RngCore;
-use crate::icicle::{c_scalars_from_device_vec, device_vec_from_c_scalars, icicle_scalars_from_c_scalars, inplace_add, inplace_invert, inplace_mul, inplace_scalar_add, inplace_sub};
+use crate::icicle::{c_scalars_from_device_vec, device_vec_from_c_scalars, inplace_add, inplace_invert, inplace_sub, inplace_scalar_mul};
 use icicle_runtime::stream::IcicleStream;
 
 
