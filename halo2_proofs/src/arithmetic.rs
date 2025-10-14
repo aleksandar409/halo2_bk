@@ -36,7 +36,7 @@ pub fn best_multiexp<C: CurveAffine>(
     coeffs: &[C::Scalar], bases: &[C]
 ) -> C::Curve {
     let start = std::time::Instant::now();
-    best_multiexp_cpu(coeffs, bases)
+    best_multiexp_cpu(coeffs, bases);
     println!("best_multiexp time : {:?}s", start.elapsed());
 }
 
