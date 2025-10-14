@@ -47,6 +47,7 @@ where
     }
 
     let instance_commitments = if V::QUERY_INSTANCE {
+        let start = std::time::Instant::now();
         instances
             .iter()
             .map(|instance| {
@@ -65,6 +66,7 @@ where
                     .collect::<Result<Vec<_>, _>>()
             })
             .collect::<Result<Vec<_>, _>>()?
+        println!("committ_lagrange time : 4 : {}s", start.elapsed().as_secs_f64());
     } else {
         vec![vec![]; instances.len()]
     };

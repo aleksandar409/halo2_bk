@@ -123,10 +123,12 @@ where
                 .collect::<Result<Vec<_>, _>>()?;
 
             if P::QUERY_INSTANCE {
+                let start = std::time::Instant::now();
                 let instance_commitments_projective: Vec<_> = instance_values
                     .iter()
                     .map(|poly| params.commit_lagrange(poly, Blind::default()))
                     .collect();
+                println!("committ_lagrange time : 2 : {}s", start.elapsed().as_secs_f64());
                 let mut instance_commitments =
                     vec![Scheme::Curve::identity(); instance_commitments_projective.len()];
                 <Scheme::Curve as CurveAffine>::CurveExt::batch_normalize(
@@ -410,11 +412,13 @@ where
                     })
                     .collect();
 
+                let start = std::time::Instant::now();
                 let advice_commitments_projective: Vec<_> = advice_values
                     .iter()
                     .zip(blinds.iter())
                     .map(|(poly, blind)| params.commit_lagrange(poly, *blind))
                     .collect();
+                println!("committ_lagrange time : 3 : {}s", start.elapsed().as_secs_f64());
                 let mut advice_commitments =
                     vec![Scheme::Curve::identity(); advice_commitments_projective.len()];
                 <Scheme::Curve as CurveAffine>::CurveExt::batch_normalize(

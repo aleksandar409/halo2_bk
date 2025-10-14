@@ -282,10 +282,14 @@ where
         .permutation
         .build_vk(params, &domain, &cs.permutation);
 
+    let start = std::time::Instant::now();
+
     let fixed_commitments = fixed
         .iter()
         .map(|poly| params.commit_lagrange(poly, Blind::default()).to_affine())
         .collect();
+
+    println!("committ_lagrange time : 1 : {}s", start.elapsed().as_secs_f64());
 
     Ok(VerifyingKey::from_parts(
         domain,

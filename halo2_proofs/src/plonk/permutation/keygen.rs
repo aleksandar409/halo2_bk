@@ -448,12 +448,14 @@ pub(crate) fn build_vk<'params, C: CurveAffine, P: Params<'params, C>>(
     // Pre-compute commitments for the URS.
     let mut commitments = Vec::with_capacity(p.columns.len());
     for permutation in &permutations {
+        let start = std::time::Instant::now();
         // Compute commitment to permutation polynomial
         commitments.push(
             params
                 .commit_lagrange(permutation, Blind::default())
                 .to_affine(),
         );
+        println!("committ_lagrange time : 7 : {}s", start.elapsed().as_secs_f64());
     }
 
     VerifyingKey { commitments }
