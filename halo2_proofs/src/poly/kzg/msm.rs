@@ -81,7 +81,7 @@ where
         use group::prime::PrimeCurveAffine;
         let mut bases = vec![E::G1Affine::identity(); self.scalars.len()];
         E::G1::batch_normalize(&self.bases, &mut bases);
-        log.info!("bestt_multiexp passed 4 ");
+        log::info!("bestt_multiexp passed 4 ");
         best_multiexp(&self.scalars, &bases)
     }
 
