@@ -169,11 +169,11 @@ where
         let guard = f(self.msm)?;
         let msm = guard.msm_accumulator;
         let check_result = msm.check();
-        log::info!("MSM accumulator check result: {}", check_result);
+        // log::info!("MSM accumulator check result: {}", check_result);
         if check_result {
             Ok(())
         } else {
-            log::error!("MSM accumulator check failed - constraint system not satisfied");
+            // log::error!("MSM accumulator check failed - constraint system not satisfied");
             Err(Error::ConstraintSystemFailure)
         }
     }

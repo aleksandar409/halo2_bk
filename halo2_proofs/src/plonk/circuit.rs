@@ -1829,7 +1829,7 @@ impl<F: Field> ConstraintSystem<F> {
         }
 
         let max_gate_degree = self.max_gate_degree();
-        log::debug!("max gate degree: {}", max_gate_degree);
+        // log::debug!("max gate degree: {}", max_gate_degree);
         let max_single_lookup_degree: usize = self
             .lookups_map
             .values()
@@ -1848,13 +1848,13 @@ impl<F: Field> ConstraintSystem<F> {
             })
             .max()
             .unwrap();
-        log::debug!("max single lookup degree: {}", max_gate_degree);
+        // log::debug!("max single lookup degree: {}", max_gate_degree);
 
         let minimum_degree = std::cmp::max(max_gate_degree, max_single_lookup_degree);
         // TODO: Find the best degree that needs least commitment
         // let minimum_degree = (minimum_degree as u64 - 1).next_power_of_two() as usize + 1;
 
-        log::trace!("minimum degree: {}", minimum_degree);
+        // log::trace!("minimum degree: {}", minimum_degree);
 
         let mut lookups: Vec<_> = vec![];
         for v in self.lookups_map.values() {

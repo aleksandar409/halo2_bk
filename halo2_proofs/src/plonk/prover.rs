@@ -78,18 +78,18 @@ where
             return Err(Error::InvalidInstances);
         }
     }
-    log::info!("instances check took {:?}", start.elapsed());
+    // log::info!("instances check took {:?}", start.elapsed());
     let start = Instant::now();
     // Hash verification key into transcript
     pk.vk.hash_into(transcript)?;
-    log::info!("Hashing verification key: {:?}", start.elapsed());
+    // log::info!("Hashing verification key: {:?}", start.elapsed());
     let start = Instant::now();
 
     let domain = &pk.vk.domain;
     let mut meta = ConstraintSystem::default();
     #[cfg(feature = "circuit-params")]
     let config = ConcreteCircuit::configure_with_params(&mut meta, circuits[0].params());
-    log::info!("config took {:?}", start.elapsed());
+    // log::info!("config took {:?}", start.elapsed());
     let start = Instant::now();
     // Selector optimizations cannot be applied here; use the ConstraintSystem
     // from the verification key.
@@ -99,7 +99,7 @@ where
         pub instance_values: Vec<Polynomial<C::Scalar, LagrangeCoeff>>,
         pub instance_polys: Vec<Polynomial<C::Scalar, Coeff>>,
     }
-    log::info!("instance single took {:?}", start.elapsed());
+    // log::info!("instance single took {:?}", start.elapsed());
     let start = Instant::now();
     let instance: Vec<InstanceSingle<Scheme::Curve>> = instances
         .iter()
@@ -156,7 +156,7 @@ where
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    log::info!("instance single took {:?}", start.elapsed());
+    // log::info!("instance single took {:?}", start.elapsed());
     let start = Instant::now();
     #[derive(Clone)]
     struct AdviceSingle<C: CurveAffine, B: Basis> {
@@ -311,12 +311,12 @@ where
         }
     }
 
-    log::info!("witness collection took {:?}", start.elapsed());
-    // log::info!("Witness collection completed. Number of instances: {}", instances.len());
+    // log::info!("witness collection took {:?}", start.elapsed());
+    // // log::info!("Witness collection completed. Number of instances: {}", instances.len());
     // for (i, instance) in instances.iter().enumerate() {
-    //     log::info!("Witness instance[{}]: {} values", i, instance.len());
+    //     // log::info!("Witness instance[{}]: {} values", i, instance.len());
     //     if instance.len() > 0 && instance[0].len() > 0 {
-    //         log::info!("  First few values: {:?}", &instance[0][0..std::cmp::min(5, instance[0].len())]);
+    //         // log::info!("  First few values: {:?}", &instance[0][0..std::cmp::min(5, instance[0].len())]);
     //     }
     // }
     let start = Instant::now();
@@ -333,7 +333,7 @@ where
         let mut challenges =
             HashMap::<usize, Scheme::Scalar>::with_capacity_and_hasher(meta.num_challenges, s);
         let unusable_rows_start = params.n() as usize - (meta.blinding_factors() + 1);
-        // log::info!("--- sub evel --- 1 --- took {:?}", start.elapsed());
+        // // log::info!("--- sub evel --- 1 --- took {:?}", start.elapsed());
         // let start = Instant::now();
         for current_phase in pk.vk.cs.phases() {
             // let _start = Instant::now();
@@ -349,7 +349,7 @@ where
                     }
                 })
                 .collect::<BTreeSet<_>>();
-            // log::info!("--- sub evel --- 1 - 1 --- took {:?}", start.elapsed());
+            // // log::info!("--- sub evel --- 1 - 1 --- took {:?}", start.elapsed());
             // let start = Instant::now();
             for ((circuit, advice), instances) in
                 circuits.iter().zip(advice.iter_mut()).zip(instances)
@@ -369,7 +369,7 @@ where
                     usable_rows: ..unusable_rows_start,
                     _marker: std::marker::PhantomData,
                 };
-                // log::info!("--- sub evel --- 1 - 2 - 1 --- took {:?}", start.elapsed());
+                // // log::info!("--- sub evel --- 1 - 2 - 1 --- took {:?}", start.elapsed());
                 // let start = Instant::now();
 
                 // Synthesize the circuit to obtain the witness and other information.
@@ -380,7 +380,7 @@ where
                     meta.constants.clone(),
                 )?;
 
-                // log::info!("--- sub evel --- 1 - 2 - 2 --- took {:?}", start.elapsed());
+                // // log::info!("--- sub evel --- 1 - 2 - 2 --- took {:?}", start.elapsed());
                 // let start = Instant::now();
                 let mut advice_values = batch_invert_assigned_gpu::<Scheme::Scalar>(
                     witness
@@ -396,7 +396,7 @@ where
                         })
                         .collect(),
                 );
-                // log::info!("--- sub evel --- 1 - 2 - 3 --- took {:?}", start.elapsed());
+                // // log::info!("--- sub evel --- 1 - 2 - 3 --- took {:?}", start.elapsed());
                 // let start = Instant::now();
                 // println!("batchh_invert_assigned time : 3 : {:?}s", start.elapsed());
                 // Add blinding factors to advice columns
@@ -411,7 +411,7 @@ where
                         }
                     }
                 }
-                // log::info!("--- sub evel --- 1 - 2 - 4 --- took {:?}", start.elapsed());
+                // // log::info!("--- sub evel --- 1 - 2 - 4 --- took {:?}", start.elapsed());
                 // let start = Instant::now();
                 // Compute commitments to advice column polynomials
                 let blinds: Vec<_> = column_indices
@@ -424,7 +424,7 @@ where
                         }
                     })
                     .collect();
-                // log::info!("--- sub evel --- 1 - 2 - 5 --- took {:?}", start.elapsed());
+                // // log::info!("--- sub evel --- 1 - 2 - 5 --- took {:?}", start.elapsed());
                 // let start = Instant::now();
                 let advice_commitments_projective: Vec<_> = advice_values
                     .iter()
@@ -437,16 +437,16 @@ where
                     &advice_commitments_projective,
                     &mut advice_commitments,
                 );
-                // log::info!("--- sub evel --- 1 - 2 - 6 --- took {:?}", start.elapsed());
+                // // log::info!("--- sub evel --- 1 - 2 - 6 --- took {:?}", start.elapsed());
                 // let start = Instant::now();
                 let advice_commitments = advice_commitments;
                 drop(advice_commitments_projective);
-                // log::info!("--- sub evel --- 1 - 2 - 7 --- took {:?}", start.elapsed());
+                // // log::info!("--- sub evel --- 1 - 2 - 7 --- took {:?}", start.elapsed());
                 // let start = Instant::now();
                 for commitment in &advice_commitments {
                     transcript.write_point(*commitment)?;
                 }
-                // log::info!("--- sub evel --- 1 - 2 - 8 --- took {:?}", start.elapsed());
+                // // log::info!("--- sub evel --- 1 - 2 - 8 --- took {:?}", start.elapsed());
                 // let start = Instant::now();
                 for ((column_index, advice_values), blind) in
                     column_indices.iter().zip(advice_values).zip(blinds)
@@ -454,10 +454,10 @@ where
                     advice.advice_polys[*column_index] = advice_values;
                     advice.advice_blinds[*column_index] = blind;
                 }
-                // log::info!("--- sub evel --- 1 - 2 - 9 --- took {:?}", start.elapsed());
+                // // log::info!("--- sub evel --- 1 - 2 - 9 --- took {:?}", start.elapsed());
                 // let start = Instant::now();
             }
-            // log::info!("--- sub evel --- 1 - 2 --- took {:?}", start.elapsed());
+            // // log::info!("--- sub evel --- 1 - 2 --- took {:?}", start.elapsed());
             // let start = Instant::now();
             for (index, phase) in meta.challenge_phase.iter().enumerate() {
                 if current_phase == *phase {
@@ -466,21 +466,21 @@ where
                     assert!(existing.is_none());
                 }
             }
-            // log::info!("--- sub evel --- 1 - 3 --- took {:?}", start.elapsed());
+            // // log::info!("--- sub evel --- 1 - 3 --- took {:?}", start.elapsed());
         }
-        // log::info!("--- sub evel --- 2 --- took {:?}", start.elapsed());
+        // // log::info!("--- sub evel --- 2 --- took {:?}", start.elapsed());
         // let start = Instant::now();
 
         assert_eq!(challenges.len(), meta.num_challenges);
         let challenges = (0..meta.num_challenges)
             .map(|index| challenges.remove(&index).unwrap())
             .collect::<Vec<_>>();
-        // log::info!("--- sub evel --- 3 --- took {:?}", start.elapsed());
+        // // log::info!("--- sub evel --- 3 --- took {:?}", start.elapsed());
 
         (advice, challenges)
     };
 
-    log::info!("advice collection took {:?}", start.elapsed());
+    // log::info!("advice collection took {:?}", start.elapsed());
     let start = Instant::now();
     // Sample theta challenge for keeping lookup columns linearly independent
     let theta: ChallengeTheta<_> = transcript.squeeze_challenge_scalar();
@@ -519,7 +519,7 @@ where
             }
         }
     }
-    log::info!("lookups collection took {:?}", start.elapsed());
+    // log::info!("lookups collection took {:?}", start.elapsed());
     let start = Instant::now();
     
     // Sample beta challenge
@@ -528,7 +528,7 @@ where
     // Sample gamma challenge
     let gamma: ChallengeGamma<_> = transcript.squeeze_challenge_scalar();
 
-    log::info!("beta and gamma collection took {:?}", start.elapsed());
+    // log::info!("beta and gamma collection took {:?}", start.elapsed());
     let start = Instant::now();
     let permutations: Vec<permutation::prover::Committed<Scheme::Curve>> = instance
         .iter()
@@ -550,9 +550,9 @@ where
         .collect::<Result<Vec<_>, _>>()?;
 
     // preallocate the lookups
-    log::info!("permutations collection took {:?}", start.elapsed());
+    // log::info!("permutations collection took {:?}", start.elapsed());
     // try_load_and_set_backend_device_second("CUDA");
-    log::info!("permutations count: {}", permutations.len());
+    // log::info!("permutations count: {}", permutations.len());
     
     let start = Instant::now();
     #[cfg(feature = "mv-lookup")]
@@ -574,7 +574,7 @@ where
             .collect::<Result<Vec<_>, _>>()
     };
 
-    log::info!("commit lookups took {:?}", start.elapsed());
+    // log::info!("commit lookups took {:?}", start.elapsed());
     let start = Instant::now();
     let lookups = commit_lookups()?;
 
@@ -586,7 +586,7 @@ where
             }
         }
     }
-    log::info!("commit lookups took {:?}", start.elapsed());
+    // log::info!("commit lookups took {:?}", start.elapsed());
     let start = Instant::now();
 
     let shuffles: Vec<Vec<shuffle::prover::Committed<Scheme::Curve>>> = instance
@@ -622,7 +622,7 @@ where
 
     // Obtain challenge for keeping all separate gates linearly independent
     let y: ChallengeY<_> = transcript.squeeze_challenge_scalar();
-    log::info!("y collection took {:?}", start.elapsed());
+    // log::info!("y collection took {:?}", start.elapsed());
     let start = Instant::now();
     let advice: Vec<AdviceSingle<Scheme::Curve, Coeff>> = advice
         .into_iter()
@@ -643,7 +643,7 @@ where
         .collect();
 
     
-    log::info!("h collection took {:?}", start.elapsed());
+    // log::info!("h collection took {:?}", start.elapsed());
     let start = Instant::now();
     let h_poly = pk.ev.evaluate_h(
         pk,
@@ -665,7 +665,7 @@ where
         &permutations,
     );
 
-    log::info!("h evaluation took {:?}", start.elapsed());
+    // log::info!("h evaluation took {:?}", start.elapsed());
     let start = Instant::now();
     let vanishing = vanishing.construct(params, domain, h_poly, &mut rng, transcript)?;
 
@@ -693,7 +693,7 @@ where
             }
         }
     }
-    log::info!("instance evals took {:?}", start.elapsed());
+    // log::info!("instance evals took {:?}", start.elapsed());
     let start = Instant::now();
     // Compute and hash advice evals for each circuit instance
     for advice in advice.iter() {
@@ -714,7 +714,7 @@ where
             transcript.write_scalar(*eval)?;
         }
     }
-    log::info!("advice evals took {:?}", start.elapsed());
+    // log::info!("advice evals took {:?}", start.elapsed());
     let start = Instant::now();
     // Compute and hash fixed evals (shared across all circuit instances)
     let fixed_evals: Vec<_> = meta
@@ -818,13 +818,13 @@ where
         // We query the h(X) polynomial at x
         .chain(vanishing.open(x));
 
-    log::info!("counters took {:?}", start.elapsed());
+    // log::info!("counters took {:?}", start.elapsed());
     let prover = P::new(params);
-    log::info!("About to create proof");
+    // log::info!("About to create proof");
     prover
         .create_proof(rng, transcript, instances)
         .map_err(|e| {
-            log::error!("Proof creation failed: {:?}", e);
+            // log::error!("Proof creation failed: {:?}", e);
             Error::ConstraintSystemFailure
         })
 }

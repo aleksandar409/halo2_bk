@@ -127,12 +127,12 @@ impl<F: WithSmallOrderMulGroup<3>> Argument<F> {
             .par_iter()
             .map(|input_expressions| compress_expressions(input_expressions))
             .collect();
-        log::trace!("compressed_inputs_expressions {:?}", start.elapsed());
+        // log::trace!("compressed_inputs_expressions {:?}", start.elapsed());
 
         // Get values of table expressions involved in the lookup and compress them
         let start = instant::Instant::now();
         let compressed_table_expression = compress_expressions(&self.table_expressions);
-        log::trace!("compressed_table_expression {:?}", start.elapsed());
+        // log::trace!("compressed_table_expression {:?}", start.elapsed());
 
         let blinding_factors = vk.cs.blinding_factors();
 
@@ -146,7 +146,7 @@ impl<F: WithSmallOrderMulGroup<3>> Argument<F> {
             .enumerate()
             .map(|(i, &x)| (x.to_repr().as_ref().to_owned(), i))
             .collect();
-        log::trace!("table_index_value_mapping {:?}", start.elapsed());
+        // log::trace!("table_index_value_mapping {:?}", start.elapsed());
 
         let start = instant::Instant::now();
         let m_values: Vec<F> = {
@@ -165,7 +165,7 @@ impl<F: WithSmallOrderMulGroup<3>> Argument<F> {
                             {
                                 Some(value) => value,
                                 None => {
-                                    log::error!("value is OOR of lookup");
+                                    // log::error!("value is OOR of lookup");
                                     return;
                                 }
                             };
@@ -178,7 +178,7 @@ impl<F: WithSmallOrderMulGroup<3>> Argument<F> {
                 .map(|mi| F::from(mi.load(Ordering::Relaxed)))
                 .collect()
         };
-        log::trace!("m_values {:?}", start.elapsed());
+        // log::trace!("m_values {:?}", start.elapsed());
         let m_values = vk.domain.lagrange_from_vec(m_values);
 
         #[cfg(feature = "sanity-checks")]
@@ -225,7 +225,7 @@ impl<F: WithSmallOrderMulGroup<3>> Argument<F> {
         // commit to m(X)
         let start = instant::Instant::now();
         let m_commitment = params.commit_lagrange(&m_values, Blind::default()).to_affine();
-        log::trace!("m_commitment {:?}", start.elapsed());
+        // log::trace!("m_commitment {:?}", start.elapsed());
 
         // write commitment of m(X) to transcript
         // transcript.write_point(m_commitment)?;
@@ -286,7 +286,7 @@ impl<C: CurveAffine> Prepared<C> {
         stream.synchronize().unwrap();
         stream.destroy().unwrap();
 
-        log::trace!(" - log_derivatives_diff {:?}", start.elapsed());
+        // log::trace!(" - log_derivatives_diff {:?}", start.elapsed());
 
         let start = instant::Instant::now();
         // Compute the evaluations of the lookup grand sum polynomial
@@ -313,7 +313,7 @@ impl<C: CurveAffine> Prepared<C> {
         assert_eq!(phi.len(), params.n() as usize);
         let phi = vk.domain.lagrange_from_vec(phi);
 
-        log::trace!(" - phi {:?}", start.elapsed());
+        // log::trace!(" - phi {:?}", start.elapsed());
 
         #[cfg(feature = "sanity-checks")]
         // This test works only with intermediate representations in this method.
@@ -379,7 +379,7 @@ impl<C: CurveAffine> Prepared<C> {
         let phi_commitment = params
             .commit_lagrange_with_stream(&phi, grand_sum_blind, &stream)
             .to_affine();
-        log::trace!(" - phi_commitment {:?}", start.elapsed());
+        // log::trace!(" - phi_commitment {:?}", start.elapsed());
 
         // Hash grand sum commitment
         // transcript.write_point(phi_commitment)?;

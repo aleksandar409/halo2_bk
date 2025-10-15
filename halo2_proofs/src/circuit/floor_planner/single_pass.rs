@@ -32,7 +32,7 @@ impl FloorPlanner for SimpleFloorPlanner {
         config: C::Config,
         constants: Vec<Column<Fixed>>,
     ) -> Result<(), Error> {
-        log::info!("--- simple floor planner ---");
+        // // log::info!("--- simple floor planner ---");
         let layouter = SingleChipLayouter::new(cs, constants)?;
         circuit.synthesize(config, layouter)
     }

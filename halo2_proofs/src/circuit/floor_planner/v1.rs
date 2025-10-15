@@ -63,7 +63,7 @@ impl FloorPlanner for V1 {
         config: C::Config,
         constants: Vec<Column<Fixed>>,
     ) -> Result<(), Error> {
-        log::info!("--- v1 floor planner ---");
+        // log::info!("--- v1 floor planner ---");
         let mut plan = V1Plan::new(cs)?;
 
         // First pass: measure the regions within the circuit.
