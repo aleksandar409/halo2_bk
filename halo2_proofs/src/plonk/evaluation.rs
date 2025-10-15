@@ -371,6 +371,7 @@ impl<C: CurveAffine> Evaluator<C> {
             .zip(permutations.iter())
         {
             let start = std::time::Instant::now();
+            let mut main_stream = IcicleStream::create().unwrap();
             let (instance, advice) = join(
                 || {
                     let start = std::time::Instant::now();
@@ -486,7 +487,7 @@ impl<C: CurveAffine> Evaluator<C> {
                     horner_value_types.len() as u32
                 );
     
-                let mut d_result = DeviceVec::device_malloc_async(values.len(), &IcicleStream::default()).unwrap();
+                let mut d_result = DeviceVec::device_malloc_async(values.len(), &main_stream).unwrap();
     
                 let mut cfg = GateOpsConfig::default();
                 cfg.is_fixed_on_device = true;
@@ -505,7 +506,7 @@ impl<C: CurveAffine> Evaluator<C> {
                 .unwrap();
     
     
-                let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_result, &IcicleStream::default());
+                let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_result, &main_stream);
     
                 values =  Polynomial::from_vec(halo2_result);
             }
@@ -601,30 +602,19 @@ impl<C: CurveAffine> Evaluator<C> {
             #[cfg(feature = "mv-lookup")]
             {
                 let y_vec = [y];
-                let icicle_y = device_vec_from_c_scalars(&y_vec, &IcicleStream::default());
-                let mut icicle_previous_value = device_vec_from_c_scalars(&values, &IcicleStream::default());
+                let icicle_y = device_vec_from_c_scalars(&y_vec, &main_stream);
+                let mut icicle_previous_value = device_vec_from_c_scalars(&values, &main_stream);
 
                 let inputs_inv_sum_vec = vec![ScalarField::zero(); values.len()];
                 let h_inputs_inv_sum = HostSlice::from_slice(&inputs_inv_sum_vec);
 
                 for (n, lookup) in lookups.iter().enumerate() {
 
-                    let ((m_coset, phi_coset), (inputs_inv_sums, (inputs_prods, table_values))) = join(
-                        || {
-                            let mut stream_m_poly = IcicleStream::create().unwrap();
-                            let mut stream_phi_poly = IcicleStream::create().unwrap();
-
-                            let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, &stream_m_poly);
-                            let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, &stream_phi_poly);
-
-                            stream_m_poly.synchronize().unwrap();
-                            stream_phi_poly.synchronize().unwrap();
-                            stream_m_poly.destroy().unwrap();
-                            stream_phi_poly.destroy().unwrap();
-
-                            (m_coset, phi_coset)
-                        },
-                        || join(
+                    // OPTIMIZED: Serialize FFT operations to use main_stream, then parallel gate evaluations
+                    let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, &main_stream);
+                    let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, &main_stream);
+                    
+                    let (inputs_inv_sums, (inputs_prods, table_values)) = join(
                             || {
                                 let mut stream: IcicleStream = IcicleStream::create().unwrap();
 
@@ -944,7 +934,7 @@ impl<C: CurveAffine> Evaluator<C> {
                     lookups_constraint(&lookup_data, &mut icicle_previous_value, &cfg).unwrap();
                 }
 
-                let result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut icicle_previous_value, &IcicleStream::default());
+                let result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut icicle_previous_value, &main_stream);
                 values = Polynomial::from_vec(result);
             }
             log::info!("evaluate_h advice and instance time 7 : {:?}", start.elapsed());
@@ -953,7 +943,7 @@ impl<C: CurveAffine> Evaluator<C> {
             // Shuffle constraints
             {
                 for (n, shuffle) in shuffles.iter().enumerate() {
-                    let product_coset = pk.vk.domain.coeff_to_extended(&shuffle.product_poly, &IcicleStream::default());
+                    let product_coset = pk.vk.domain.coeff_to_extended(&shuffle.product_poly, &main_stream);
 
                     // Shuffle constraints
                     parallelize(&mut values, |values, start| {
@@ -1013,6 +1003,9 @@ impl<C: CurveAffine> Evaluator<C> {
                     });
                 }
             }
+
+            main_stream.synchronize().unwrap();
+            main_stream.destroy().unwrap();
             log::info!("evaluate_h advice and instance time 8 : {:?}", start.elapsed());
         }
         values
