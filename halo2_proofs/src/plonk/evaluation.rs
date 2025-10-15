@@ -370,6 +370,7 @@ impl<C: CurveAffine> Evaluator<C> {
             .zip(shuffles.iter())
             .zip(permutations.iter())
         {
+            let start = std::time::Instant::now();
             let (instance, advice) = join(
                 || {
                     // OPTIMIZATION: Create one stream per parallel thread instead of per polynomial
@@ -400,6 +401,8 @@ impl<C: CurveAffine> Evaluator<C> {
                     advice
                 },
             );
+            log::info!("evaluate_h advice and instance time 1 : {:?}", start.elapsed());
+            let start = std::time::Instant::now();
 
             let (icicle_advice, icicle_instance, icicle_challenges, icicle_beta, icicle_gamma, icicle_theta, icicle_y) = create_gate_data::<C>(
                 &advice[..],
@@ -410,11 +413,15 @@ impl<C: CurveAffine> Evaluator<C> {
                 theta,
                 y,
             );
+            log::info!("evaluate_h advice and instance time 2 : {:?}", start.elapsed());
+            let start = std::time::Instant::now();
 
             let num_instance_rows = instance.len();
             let num_advice_rows = advice.len();
             let num_instance_cols = if num_instance_rows > 0 { instance[0].len() } else { 0 };
             let num_advice_cols = if num_advice_rows > 0 { advice[0].len() } else { 0 };
+            log::info!("evaluate_h advice and instance time 3 : {:?}", start.elapsed());
+            let start = std::time::Instant::now();
 
             let gate_data = GateData::new(
                 unsafe { icicle_fixed.as_ptr() },
@@ -433,6 +440,8 @@ impl<C: CurveAffine> Evaluator<C> {
                 icicle_theta.as_ptr(),
                 icicle_y.as_ptr(),
             );
+            log::info!("evaluate_h advice and instance time 4 : {:?}", start.elapsed());
+            let start = std::time::Instant::now();
 
             // Custom gates
             {
@@ -492,7 +501,8 @@ impl<C: CurveAffine> Evaluator<C> {
     
                 values =  Polynomial::from_vec(halo2_result);
             }
-
+            log::info!("evaluate_h advice and instance time 5 : {:?}", start.elapsed());
+            let start = std::time::Instant::now();
             // Permutations
             {
                 let sets = &permutation.sets;
@@ -576,6 +586,8 @@ impl<C: CurveAffine> Evaluator<C> {
                     });
                 }
             }
+            log::info!("evaluate_h advice and instance time 6 : {:?}", start.elapsed());
+            let start = std::time::Instant::now();
 
             // Merged Lookups section
             #[cfg(feature = "mv-lookup")]
@@ -927,6 +939,8 @@ impl<C: CurveAffine> Evaluator<C> {
                 let result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut icicle_previous_value, &IcicleStream::default());
                 values = Polynomial::from_vec(result);
             }
+            log::info!("evaluate_h advice and instance time 7 : {:?}", start.elapsed());
+            let start = std::time::Instant::now();
 
             // Shuffle constraints
             {
@@ -991,6 +1005,7 @@ impl<C: CurveAffine> Evaluator<C> {
                     });
                 }
             }
+            log::info!("evaluate_h advice and instance time 8 : {:?}", start.elapsed());
         }
         values
     }
