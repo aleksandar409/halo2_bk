@@ -122,7 +122,6 @@ derive_serde = ["halo2curves/derive_serde"]
 parallel-poly-read = []
 precompute-coset = []
 multicore = []
-gpu-accelerated = []
 
 [lib]
 bench = false
