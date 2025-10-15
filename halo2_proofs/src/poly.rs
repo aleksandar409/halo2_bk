@@ -237,32 +237,68 @@ impl<F: SerdePrimeField, B> Polynomial<F, B> {
     }
 }
 
-pub(crate) fn batch_invert_assigned<F: Field>(
+pub(crate) fn batch_invert_assigned<F: Field + PrimeField>(
     assigned: Vec<Polynomial<Assigned<F>, LagrangeCoeff>>,
 ) -> Vec<Polynomial<F, LagrangeCoeff>> {
-    let mut assigned_denominators: Vec<_> = assigned
-        .iter()
-        .map(|f| {
-            f.iter()
-                .map(|value| value.denominator())
-                .collect::<Vec<_>>()
-        })
-        .collect();
-
-    assigned_denominators
-        .iter_mut()
-        .flat_map(|f| {
-            f.iter_mut()
-                // If the denominator is trivial, we can skip it, reducing the
-                // size of the batch inversion.
-                .filter_map(|d| d.as_mut())
-        })
-        .batch_invert();
-
+    use crate::icicle::{device_vec_from_c_scalars, c_scalars_from_device_vec, inplace_invert};
+    use icicle_runtime::stream::IcicleStream;
+    
+    if assigned.is_empty() {
+        return Vec::new();
+    }
+    
+    let mut stream = IcicleStream::create().unwrap();
+    
+    // Flatten all denominators into a single vector for GPU batch inversion
+    // Track which positions have non-trivial denominators
+    let mut all_denominators: Vec<F> = Vec::new();
+    let mut has_denominator: Vec<Vec<bool>> = Vec::new();
+    
+    for poly in &assigned {
+        let mut poly_has_denom = Vec::with_capacity(poly.len());
+        for value in poly.iter() {
+            if let Some(denom) = value.denominator() {
+                all_denominators.push(denom);
+                poly_has_denom.push(true);
+            } else {
+                poly_has_denom.push(false);
+            }
+        }
+        has_denominator.push(poly_has_denom);
+    }
+    
+    // Perform single GPU batch inversion for ALL denominators across all polynomials
+    let inverted_denoms = if !all_denominators.is_empty() {
+        let mut d_denoms = device_vec_from_c_scalars(&all_denominators, &stream);
+        inplace_invert(&mut d_denoms, &stream);
+        c_scalars_from_device_vec(&mut d_denoms, &stream)
+    } else {
+        Vec::new()
+    };
+    
+    stream.synchronize().unwrap();
+    stream.destroy().unwrap();
+    
+    // Reconstruct polynomials with inverted denominators
+    let mut inv_offset = 0;
     assigned
         .iter()
-        .zip(assigned_denominators)
-        .map(|(poly, inv_denoms)| poly.invert(inv_denoms.into_iter().map(|d| d.unwrap_or(F::ONE))))
+        .zip(has_denominator.iter())
+        .map(|(poly, has_denom)| {
+            let inv_denoms: Vec<F> = has_denom
+                .iter()
+                .map(|&has_d| {
+                    if has_d {
+                        let inv = inverted_denoms[inv_offset];
+                        inv_offset += 1;
+                        inv
+                    } else {
+                        F::ONE
+                    }
+                })
+                .collect();
+            poly.invert(inv_denoms.into_iter())
+        })
         .collect()
 }
 
