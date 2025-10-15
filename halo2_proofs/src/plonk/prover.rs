@@ -38,7 +38,7 @@ use crate::{
     },
 };
 use crate::{
-    poly::batch_invert_assigned,
+    poly::batch_invert_assigned_gpu,
     transcript::{EncodedChallenge, TranscriptWrite},
 };
 use group::prime::PrimeCurveAffine;
@@ -310,15 +310,16 @@ where
     }
 
     log::info!("witness collection took {:?}", start.elapsed());
-    log::info!("Witness collection completed. Number of instances: {}", instances.len());
-    for (i, instance) in instances.iter().enumerate() {
-        log::info!("Witness instance[{}]: {} values", i, instance.len());
-        if instance.len() > 0 && instance[0].len() > 0 {
-            log::info!("  First few values: {:?}", &instance[0][0..std::cmp::min(5, instance[0].len())]);
-        }
-    }
+    // log::info!("Witness collection completed. Number of instances: {}", instances.len());
+    // for (i, instance) in instances.iter().enumerate() {
+    //     log::info!("Witness instance[{}]: {} values", i, instance.len());
+    //     if instance.len() > 0 && instance[0].len() > 0 {
+    //         log::info!("  First few values: {:?}", &instance[0][0..std::cmp::min(5, instance[0].len())]);
+    //     }
+    // }
     let start = Instant::now();
     let (advice, challenges) = {
+        // let start = Instant::now();
         let mut advice = vec![
             AdviceSingle::<Scheme::Curve, LagrangeCoeff> {
                 advice_polys: vec![domain.empty_lagrange(); meta.num_advice_columns],
@@ -330,8 +331,10 @@ where
         let mut challenges =
             HashMap::<usize, Scheme::Scalar>::with_capacity_and_hasher(meta.num_challenges, s);
         let unusable_rows_start = params.n() as usize - (meta.blinding_factors() + 1);
+        // log::info!("--- sub evel --- 1 --- took {:?}", start.elapsed());
+        // let start = Instant::now();
         for current_phase in pk.vk.cs.phases() {
-            let _start = Instant::now();
+            // let _start = Instant::now();
             let column_indices = meta
                 .advice_column_phase
                 .iter()
@@ -344,9 +347,12 @@ where
                     }
                 })
                 .collect::<BTreeSet<_>>();
+            // log::info!("--- sub evel --- 1 - 1 --- took {:?}", start.elapsed());
+            // let start = Instant::now();
             for ((circuit, advice), instances) in
                 circuits.iter().zip(advice.iter_mut()).zip(instances)
             {
+                // let start = Instant::now();
                 let mut witness = WitnessCollection {
                     k: params.k(),
                     current_phase,
@@ -361,6 +367,8 @@ where
                     usable_rows: ..unusable_rows_start,
                     _marker: std::marker::PhantomData,
                 };
+                // log::info!("--- sub evel --- 1 - 2 - 1 --- took {:?}", start.elapsed());
+                // let start = Instant::now();
 
                 // Synthesize the circuit to obtain the witness and other information.
                 ConcreteCircuit::FloorPlanner::synthesize(
@@ -370,8 +378,9 @@ where
                     meta.constants.clone(),
                 )?;
 
-                // let start = std::time::Instant::now();
-                let mut advice_values = batch_invert_assigned::<Scheme::Scalar>(
+                // log::info!("--- sub evel --- 1 - 2 - 2 --- took {:?}", start.elapsed());
+                // let start = Instant::now();
+                let mut advice_values = batch_invert_assigned_gpu::<Scheme::Scalar>(
                     witness
                         .advice
                         .into_iter()
@@ -385,6 +394,8 @@ where
                         })
                         .collect(),
                 );
+                // log::info!("--- sub evel --- 1 - 2 - 3 --- took {:?}", start.elapsed());
+                // let start = Instant::now();
                 // println!("batchh_invert_assigned time : 3 : {:?}s", start.elapsed());
                 // Add blinding factors to advice columns
                 for (column_index, advice_values) in column_indices.iter().zip(&mut advice_values) {
@@ -398,7 +409,8 @@ where
                         }
                     }
                 }
-
+                // log::info!("--- sub evel --- 1 - 2 - 4 --- took {:?}", start.elapsed());
+                // let start = Instant::now();
                 // Compute commitments to advice column polynomials
                 let blinds: Vec<_> = column_indices
                     .iter()
@@ -410,7 +422,8 @@ where
                         }
                     })
                     .collect();
-
+                // log::info!("--- sub evel --- 1 - 2 - 5 --- took {:?}", start.elapsed());
+                // let start = Instant::now();
                 let advice_commitments_projective: Vec<_> = advice_values
                     .iter()
                     .zip(blinds.iter())
@@ -422,19 +435,28 @@ where
                     &advice_commitments_projective,
                     &mut advice_commitments,
                 );
+                // log::info!("--- sub evel --- 1 - 2 - 6 --- took {:?}", start.elapsed());
+                // let start = Instant::now();
                 let advice_commitments = advice_commitments;
                 drop(advice_commitments_projective);
-
+                // log::info!("--- sub evel --- 1 - 2 - 7 --- took {:?}", start.elapsed());
+                // let start = Instant::now();
                 for commitment in &advice_commitments {
                     transcript.write_point(*commitment)?;
                 }
+                // log::info!("--- sub evel --- 1 - 2 - 8 --- took {:?}", start.elapsed());
+                // let start = Instant::now();
                 for ((column_index, advice_values), blind) in
                     column_indices.iter().zip(advice_values).zip(blinds)
                 {
                     advice.advice_polys[*column_index] = advice_values;
                     advice.advice_blinds[*column_index] = blind;
                 }
+                // log::info!("--- sub evel --- 1 - 2 - 9 --- took {:?}", start.elapsed());
+                // let start = Instant::now();
             }
+            // log::info!("--- sub evel --- 1 - 2 --- took {:?}", start.elapsed());
+            // let start = Instant::now();
             for (index, phase) in meta.challenge_phase.iter().enumerate() {
                 if current_phase == *phase {
                     let existing =
@@ -442,12 +464,16 @@ where
                     assert!(existing.is_none());
                 }
             }
+            // log::info!("--- sub evel --- 1 - 3 --- took {:?}", start.elapsed());
         }
+        // log::info!("--- sub evel --- 2 --- took {:?}", start.elapsed());
+        // let start = Instant::now();
 
         assert_eq!(challenges.len(), meta.num_challenges);
         let challenges = (0..meta.num_challenges)
             .map(|index| challenges.remove(&index).unwrap())
             .collect::<Vec<_>>();
+        // log::info!("--- sub evel --- 3 --- took {:?}", start.elapsed());
 
         (advice, challenges)
     };
@@ -605,7 +631,7 @@ where
              }| {
                 AdviceSingle {
                     advice_polys: advice_polys
-                        .into_iter()
+                        .into_par_iter()  // Parallel processing of advice columns
                         .map(|poly| domain.lagrange_to_coeff(poly))
                         .collect::<Vec<_>>(),
                     advice_blinds,
