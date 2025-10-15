@@ -23,7 +23,7 @@ namespace msm {
 
   namespace {
 
-#define MAX_TH                   512
+#define MAX_TH                   256
 #define MAX_C_FOR_PRECOMPUTATION 22
 
     template <typename A, typename P>
