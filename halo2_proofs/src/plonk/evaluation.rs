@@ -373,57 +373,39 @@ impl<C: CurveAffine> Evaluator<C> {
             let start = std::time::Instant::now();
             let (instance, advice) = join(
                 || {
-                    
+                    let start = std::time::Instant::now();
                     // OPTIMIZATION: Create one stream per parallel thread instead of per polynomial
-                    // let mut stream = IcicleStream::create().unwrap();
-                    
+                    let mut stream = IcicleStream::create().unwrap();
+                    log::info!("evaluate_h create instance stream time 1 : {:?}", start.elapsed());
                     let instance: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = instance
                         .par_iter()
                         .map(|poly| {
-                            let start = std::time::Instant::now();
-                            let mut stream = IcicleStream::create().unwrap();
-                            log::info!("evaluate_h create instance stream time 1 : {:?}", start.elapsed());
-                            let result = domain.coeff_to_extended(poly, &stream);
-                            let start = std::time::Instant::now();
-                            stream.synchronize().unwrap();
-                            stream.destroy().unwrap();
-                            log::info!("evaluate_h destroy instance stream time 2 : {:?}", start.elapsed());
-
-                            result
+                            domain.coeff_to_extended(poly, &stream)
                         })
                         .collect();
                     
-                    // let start = std::time::Instant::now();
-                    // stream.synchronize().unwrap();
-                    // stream.destroy().unwrap();
-                    // log::info!("evaluate_h destroy instance stream time 2 : {:?}", start.elapsed());
+                    let start = std::time::Instant::now();
+                    stream.synchronize().unwrap();
+                    stream.destroy().unwrap();
+                    log::info!("evaluate_h destroy instance stream time 2 : {:?}", start.elapsed());
                     instance
                 },
                 || {
-                    // let start = std::time::Instant::now();
+                    let start = std::time::Instant::now();
                     // OPTIMIZATION: Create one stream per parallel thread instead of per polynomial
-                    // let mut stream = IcicleStream::create().unwrap();
-                    // log::info!("evaluate_h create advice stream time 3 : {:?}", start.elapsed());
+                    let mut stream = IcicleStream::create().unwrap();
+                    log::info!("evaluate_h create advice stream time 3 : {:?}", start.elapsed());
                     let advice: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = advice
                         .par_iter()
                         .map(|poly| {
-                            let start = std::time::Instant::now();
-                            let mut stream = IcicleStream::create().unwrap();
-                            log::info!("evaluate_h create advice stream time 3 : {:?}", start.elapsed());
-                            let result = domain.coeff_to_extended(poly, &stream);
-                            let start = std::time::Instant::now();
-                            stream.synchronize().unwrap();
-                            stream.destroy().unwrap();
-                            log::info!("evaluate_h destroy advice stream time 4 : {:?}", start.elapsed());
-
-                            result
+                            domain.coeff_to_extended(poly, &stream)
                         })
                         .collect();
                     
-                    // let start = std::time::Instant::now();
-                    // stream.synchronize().unwrap();
-                    // stream.destroy().unwrap();
-                    // log::info!("evaluate_h destroy advice stream time 4 : {:?}", start.elapsed());
+                    let start = std::time::Instant::now();
+                    stream.synchronize().unwrap();
+                    stream.destroy().unwrap();
+                    log::info!("evaluate_h destroy advice stream time 4 : {:?}", start.elapsed());
                     advice
                 },
             );
