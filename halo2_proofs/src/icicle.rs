@@ -314,8 +314,8 @@ pub fn multiexp_on_device<C: CurveAffine>(coeffs: &[C::Scalar], bases: &DeviceSl
     
     // Log auto-selected MSM configuration
     // Note: c=0 means auto-select; actual value calculated in CUDA backend
-    log::info!("ICICLE MSM Config: size={}, c={} (0=auto), precompute_factor={}, batch_size={}", 
-               coeffs.len(), cfg.c, cfg.precompute_factor, cfg.batch_size);
+    // log::info!("ICICLE MSM Config: size={}, c={} (0=auto), precompute_factor={}, batch_size={}", 
+    //            coeffs.len(), cfg.c, cfg.precompute_factor, cfg.batch_size);
 
     msm::msm(&coeffs, bases, &cfg, &mut msm_results[..]).unwrap();
 
@@ -343,12 +343,13 @@ pub fn fft_on_device<Scalar: ff::PrimeField, G: FftGroup<Scalar> + ff::PrimeFiel
     let size = scalars.len();
     if size >= (1 << 23) {  // 8,388,608+ elements (extended domain only)
         cfg.ext.set_bool("fast_twiddles", true);
-        log::info!("ICICLE NTT Config: size={}, direction={:?}, batch_size={}, ordering={:?}, async={}, fast_twiddles=TRUE ⚡", 
-                   size, dir, cfg.batch_size, cfg.ordering, cfg.is_async);
-    } else {
-        log::info!("ICICLE NTT Config: size={}, direction={:?}, batch_size={}, ordering={:?}, async={}", 
-                   size, dir, cfg.batch_size, cfg.ordering, cfg.is_async);
+        // log::info!("ICICLE NTT Config: size={}, direction={:?}, batch_size={}, ordering={:?}, async={}, fast_twiddles=TRUE ⚡", 
+        //            size, dir, cfg.batch_size, cfg.ordering, cfg.is_async);
     }
+    //  else {
+    //     log::info!("ICICLE NTT Config: size={}, direction={:?}, batch_size={}, ordering={:?}, async={}", 
+    //                size, dir, cfg.batch_size, cfg.ordering, cfg.is_async);
+    // }
 
     let mut icicle_scalars = device_vec_from_c_scalars(scalars, stream);
 
