@@ -615,215 +615,39 @@ impl<C: CurveAffine> Evaluator<C> {
                     let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, &main_stream);
                     
                     let (inputs_inv_sums, (inputs_prods, table_values)) = join(
-                            || {
-                                let mut stream: IcicleStream = IcicleStream::create().unwrap();
+                        || {
+                            let mut stream: IcicleStream = IcicleStream::create().unwrap();
 
-                                let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
+                            let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
 
-                                let gate_data = GateData::new(
-                                    unsafe { icicle_fixed.as_ptr() },
-                                    fixed.len() as u32,
-                                    fixed[0].len() as u32,
-                                    unsafe { icicle_advice.as_ptr() },
-                                    num_advice_rows as u32,
-                                    num_advice_cols as u32,
-                                    unsafe { icicle_instance.as_ptr() },
-                                    num_instance_rows as u32,
-                                    num_instance_cols as u32,
-                                    icicle_challenges.as_ptr(),
-                                    challenges.len() as u32,
-                                    icicle_beta.as_ptr(),
-                                    icicle_gamma.as_ptr(),
-                                    icicle_theta.as_ptr(),
-                                    unsafe { icicle_y.as_ptr() },
-                                );
+                            let gate_data = GateData::new(
+                                unsafe { icicle_fixed.as_ptr() },
+                                fixed.len() as u32,
+                                fixed[0].len() as u32,
+                                unsafe { icicle_advice.as_ptr() },
+                                num_advice_rows as u32,
+                                num_advice_cols as u32,
+                                unsafe { icicle_instance.as_ptr() },
+                                num_instance_rows as u32,
+                                num_instance_cols as u32,
+                                icicle_challenges.as_ptr(),
+                                challenges.len() as u32,
+                                icicle_beta.as_ptr(),
+                                icicle_gamma.as_ptr(),
+                                icicle_theta.as_ptr(),
+                                unsafe { icicle_y.as_ptr() },
+                            );
 
-                                let (inputs_lookup_evaluator, _) = &self.lookups[n];
+                            let (inputs_lookup_evaluator, _) = &self.lookups[n];
 
 
-                                let mut d_inputs_inv_sum = DeviceVec::<ScalarField>::device_malloc_async(values.len(), &stream).unwrap();
-                                d_inputs_inv_sum.copy_from_host_async(h_inputs_inv_sum, &stream).unwrap();
+                            let mut d_inputs_inv_sum = DeviceVec::<ScalarField>::device_malloc_async(values.len(), &stream).unwrap();
+                            d_inputs_inv_sum.copy_from_host_async(h_inputs_inv_sum, &stream).unwrap();
 
-                                // For each compressed input column, evaluate at ω^i and add beta
-                                // This is a vector of length self.lookups[n].0.len()
-                                inputs_lookup_evaluator.iter().for_each(
-                                    |input_lookup_evaluator| {
-                                        let (
-                                            icicle_calculations,
-                                            targets,
-                                            value_types,
-                                            value_indices,
-                                            icicle_constants,
-                                            icicle_rotations,
-                                            size,
-                                            num_intermediates,
-                                            horner_value_types,
-                                            horner_value_indices,
-                                            horner_offsets,
-                                            horner_sizes,
-                                        ) = create_calculation_data::<C>(
-                                            &input_lookup_evaluator.calculations,
-                                            &input_lookup_evaluator.constants,
-                                            &input_lookup_evaluator.rotations,
-                                            input_lookup_evaluator.num_intermediates,
-                                        );
-
-                                        let calculation_data = CalculationData::new(
-                                            icicle_calculations.as_ptr(),
-                                            targets.as_ptr(),
-                                            value_types.as_ptr(),
-                                            value_indices.as_ptr(),
-                                            icicle_constants.as_ptr(),
-                                            icicle_constants.len() as u32,
-                                            icicle_rotations.as_ptr(),
-                                            icicle_rotations.len() as u32,
-                                            std::ptr::null(),
-                                            true,
-                                            size,
-                                            num_intermediates,
-                                            domain.extended_len() as u32,
-                                            rot_scale as u32,
-                                            isize as u32,
-                                        );
-                                        
-                                        let horner_data = HornerData::new(
-                                            horner_value_types.as_ptr(),
-                                            horner_value_indices.as_ptr(),
-                                            horner_offsets.as_ptr(),
-                                            horner_sizes.as_ptr(),
-                                            horner_value_types.len() as u32,
-                                        );
-                                        
-                                        let mut cfg = GateOpsConfig::default();
-                                        cfg.is_async = true;
-                                        cfg.stream_handle = (&stream).into();
-                                        cfg.is_fixed_on_device = true;
-                                        cfg.is_advice_on_device = true;
-                                        cfg.is_instance_on_device = true;
-                                        cfg.is_previous_value_on_device = true;
-                                        cfg.is_result_on_device = true;
-
-                                        gate_evaluation(
-                                            &gate_data,
-                                            &calculation_data,
-                                            &horner_data,
-                                            &mut d_result[..],
-                                            &cfg,
-                                        )
-                                        .unwrap();
-
-                                        let cfg = VecOpsConfig::default();
-                                        inplace_invert(&mut d_result, &stream);
-
-                                        accumulate_scalars(&mut d_inputs_inv_sum, &d_result, &cfg).unwrap();
-                                    },
-                                );
-
-                                stream.synchronize().unwrap();
-                                stream.destroy().unwrap();
-
-                                d_inputs_inv_sum
-                            },
-                            || {
-                                let mut stream = IcicleStream::create().unwrap();
-                                let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
-
-                                let gate_data = GateData::new(
-                                    unsafe { icicle_fixed.as_ptr() },
-                                    fixed.len() as u32,
-                                    fixed[0].len() as u32,
-                                    unsafe { icicle_advice.as_ptr() },
-                                    num_advice_rows as u32,
-                                    num_advice_cols as u32,
-                                    unsafe { icicle_instance.as_ptr() },
-                                    num_instance_rows as u32,
-                                    num_instance_cols as u32,
-                                    icicle_challenges.as_ptr(),
-                                    challenges.len() as u32,
-                                    icicle_beta.as_ptr(),
-                                    icicle_gamma.as_ptr(),
-                                    icicle_theta.as_ptr(),
-                                    unsafe { icicle_y.as_ptr() },
-                                );
-
-                                let (inputs_lookup_evaluator, table_lookup_evaluator) = &self.lookups[n];
-
-                                let inputs_prods_vec = vec![ScalarField::one(); values.len()];
-                                let h_inputs_prods = HostSlice::from_slice(&inputs_prods_vec);
-                                let mut d_inputs_prods =
-                                    DeviceVec::<ScalarField>::device_malloc_async(values.len(), &stream).unwrap();
-                                d_inputs_prods.copy_from_host_async(h_inputs_prods, &stream).unwrap();
-
-                                inputs_lookup_evaluator
-                                    .iter()
-                                    .for_each(|input_lookup_evaluator| {
-                                        let (
-                                            icicle_calculations,
-                                            targets,
-                                            value_types,
-                                            value_indices,
-                                            icicle_constants,
-                                            icicle_rotations,
-                                            size,
-                                            num_intermediates,
-                                            horner_value_types,
-                                            horner_value_indices,
-                                            horner_offsets,
-                                            horner_sizes,
-                                        ) = create_calculation_data::<C>(
-                                            &input_lookup_evaluator.calculations,
-                                            &input_lookup_evaluator.constants,
-                                            &input_lookup_evaluator.rotations,
-                                            input_lookup_evaluator.num_intermediates,
-                                        );
-
-                                        let calculation_data = CalculationData::new(
-                                            icicle_calculations.as_ptr(),
-                                            targets.as_ptr(),
-                                            value_types.as_ptr(),
-                                            value_indices.as_ptr(),
-                                            icicle_constants.as_ptr(),
-                                            icicle_constants.len() as u32,
-                                            icicle_rotations.as_ptr(),
-                                            icicle_rotations.len() as u32,
-                                            unsafe { icicle_previous_value.as_ptr() },
-                                            false,
-                                            size,
-                                            num_intermediates,
-                                            values.len() as u32,
-                                            rot_scale as u32,
-                                            isize as u32,
-                                        );
-
-                                        let horner_data = HornerData::new(
-                                            horner_value_types.as_ptr(),
-                                            horner_value_indices.as_ptr(),
-                                            horner_offsets.as_ptr(),
-                                            horner_sizes.as_ptr(),
-                                            horner_value_types.len() as u32,
-                                        );
-
-                                        let mut cfg = GateOpsConfig::default();
-
-                                        cfg.is_fixed_on_device = true;
-                                        cfg.is_advice_on_device = true;
-                                        cfg.is_instance_on_device = true;
-                                        cfg.is_previous_value_on_device = true;
-                                        cfg.is_result_on_device = true;
-
-                                        gate_evaluation(
-                                            &gate_data,
-                                            &calculation_data,
-                                            &horner_data,
-                                            &mut d_result[..],
-                                            &cfg,
-                                        )
-                                        .unwrap();
-
-                                        inplace_mul(&mut d_inputs_prods, &d_result, &stream);
-                                    });
-
-                                let table_values: DeviceVec<ScalarField> = {
+                            // For each compressed input column, evaluate at ω^i and add beta
+                            // This is a vector of length self.lookups[n].0.len()
+                            inputs_lookup_evaluator.iter().for_each(
+                                |input_lookup_evaluator| {
                                     let (
                                         icicle_calculations,
                                         targets,
@@ -838,10 +662,119 @@ impl<C: CurveAffine> Evaluator<C> {
                                         horner_offsets,
                                         horner_sizes,
                                     ) = create_calculation_data::<C>(
-                                        &table_lookup_evaluator.calculations,
-                                        &table_lookup_evaluator.constants,
-                                        &table_lookup_evaluator.rotations,
-                                        table_lookup_evaluator.num_intermediates,
+                                        &input_lookup_evaluator.calculations,
+                                        &input_lookup_evaluator.constants,
+                                        &input_lookup_evaluator.rotations,
+                                        input_lookup_evaluator.num_intermediates,
+                                    );
+
+                                    let calculation_data = CalculationData::new(
+                                        icicle_calculations.as_ptr(),
+                                        targets.as_ptr(),
+                                        value_types.as_ptr(),
+                                        value_indices.as_ptr(),
+                                        icicle_constants.as_ptr(),
+                                        icicle_constants.len() as u32,
+                                        icicle_rotations.as_ptr(),
+                                        icicle_rotations.len() as u32,
+                                        std::ptr::null(),
+                                        true,
+                                        size,
+                                        num_intermediates,
+                                        domain.extended_len() as u32,
+                                        rot_scale as u32,
+                                        isize as u32,
+                                    );
+                                    
+                                    let horner_data = HornerData::new(
+                                        horner_value_types.as_ptr(),
+                                        horner_value_indices.as_ptr(),
+                                        horner_offsets.as_ptr(),
+                                        horner_sizes.as_ptr(),
+                                        horner_value_types.len() as u32,
+                                    );
+                                    
+                                    let mut cfg = GateOpsConfig::default();
+                                    cfg.is_async = true;
+                                    cfg.stream_handle = (&stream).into();
+                                    cfg.is_fixed_on_device = true;
+                                    cfg.is_advice_on_device = true;
+                                    cfg.is_instance_on_device = true;
+                                    cfg.is_previous_value_on_device = true;
+                                    cfg.is_result_on_device = true;
+
+                                    gate_evaluation(
+                                        &gate_data,
+                                        &calculation_data,
+                                        &horner_data,
+                                        &mut d_result[..],
+                                        &cfg,
+                                    )
+                                    .unwrap();
+
+                                    let cfg = VecOpsConfig::default();
+                                    inplace_invert(&mut d_result, &stream);
+
+                                    accumulate_scalars(&mut d_inputs_inv_sum, &d_result, &cfg).unwrap();
+                                },
+                            );
+
+                            stream.synchronize().unwrap();
+                            stream.destroy().unwrap();
+
+                            d_inputs_inv_sum
+                        },
+                        || {
+                            let mut stream = IcicleStream::create().unwrap();
+                            let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
+
+                            let gate_data = GateData::new(
+                                unsafe { icicle_fixed.as_ptr() },
+                                fixed.len() as u32,
+                                fixed[0].len() as u32,
+                                unsafe { icicle_advice.as_ptr() },
+                                num_advice_rows as u32,
+                                num_advice_cols as u32,
+                                unsafe { icicle_instance.as_ptr() },
+                                num_instance_rows as u32,
+                                num_instance_cols as u32,
+                                icicle_challenges.as_ptr(),
+                                challenges.len() as u32,
+                                icicle_beta.as_ptr(),
+                                icicle_gamma.as_ptr(),
+                                icicle_theta.as_ptr(),
+                                unsafe { icicle_y.as_ptr() },
+                            );
+
+                            let (inputs_lookup_evaluator, table_lookup_evaluator) = &self.lookups[n];
+
+                            let inputs_prods_vec = vec![ScalarField::one(); values.len()];
+                            let h_inputs_prods = HostSlice::from_slice(&inputs_prods_vec);
+                            let mut d_inputs_prods =
+                                DeviceVec::<ScalarField>::device_malloc_async(values.len(), &stream).unwrap();
+                            d_inputs_prods.copy_from_host_async(h_inputs_prods, &stream).unwrap();
+
+                            inputs_lookup_evaluator
+                                .iter()
+                                .for_each(|input_lookup_evaluator| {
+                                    let (
+                                        icicle_calculations,
+                                        targets,
+                                        value_types,
+                                        value_indices,
+                                        icicle_constants,
+                                        icicle_rotations,
+                                        size,
+                                        num_intermediates,
+                                        horner_value_types,
+                                        horner_value_indices,
+                                        horner_offsets,
+                                        horner_sizes,
+                                    ) = create_calculation_data::<C>(
+                                        &input_lookup_evaluator.calculations,
+                                        &input_lookup_evaluator.constants,
+                                        &input_lookup_evaluator.rotations,
+                                        input_lookup_evaluator.num_intermediates,
                                     );
 
                                     let calculation_data = CalculationData::new(
@@ -857,7 +790,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                         false,
                                         size,
                                         num_intermediates,
-                                        domain.extended_len() as u32,
+                                        values.len() as u32,
                                         rot_scale as u32,
                                         isize as u32,
                                     );
@@ -871,33 +804,100 @@ impl<C: CurveAffine> Evaluator<C> {
                                     );
 
                                     let mut cfg = GateOpsConfig::default();
+
                                     cfg.is_fixed_on_device = true;
                                     cfg.is_advice_on_device = true;
                                     cfg.is_instance_on_device = true;
                                     cfg.is_previous_value_on_device = true;
-
-                                    let mut d_table_values =
-                                        DeviceVec::device_malloc_async(values.len(), &stream).unwrap();
+                                    cfg.is_result_on_device = true;
 
                                     gate_evaluation(
                                         &gate_data,
                                         &calculation_data,
                                         &horner_data,
-                                        &mut d_table_values[..],
+                                        &mut d_result[..],
                                         &cfg,
                                     )
                                     .unwrap();
 
-                                    d_table_values
-                                };
+                                    inplace_mul(&mut d_inputs_prods, &d_result, &stream);
+                                });
 
-                                stream.synchronize().unwrap();
-                                stream.destroy().unwrap();
+                            let table_values: DeviceVec<ScalarField> = {
+                                let (
+                                    icicle_calculations,
+                                    targets,
+                                    value_types,
+                                    value_indices,
+                                    icicle_constants,
+                                    icicle_rotations,
+                                    size,
+                                    num_intermediates,
+                                    horner_value_types,
+                                    horner_value_indices,
+                                    horner_offsets,
+                                    horner_sizes,
+                                ) = create_calculation_data::<C>(
+                                    &table_lookup_evaluator.calculations,
+                                    &table_lookup_evaluator.constants,
+                                    &table_lookup_evaluator.rotations,
+                                    table_lookup_evaluator.num_intermediates,
+                                );
 
-                                (d_inputs_prods, table_values)
-                            }
-                        )
+                                let calculation_data = CalculationData::new(
+                                    icicle_calculations.as_ptr(),
+                                    targets.as_ptr(),
+                                    value_types.as_ptr(),
+                                    value_indices.as_ptr(),
+                                    icicle_constants.as_ptr(),
+                                    icicle_constants.len() as u32,
+                                    icicle_rotations.as_ptr(),
+                                    icicle_rotations.len() as u32,
+                                    unsafe { icicle_previous_value.as_ptr() },
+                                    false,
+                                    size,
+                                    num_intermediates,
+                                    domain.extended_len() as u32,
+                                    rot_scale as u32,
+                                    isize as u32,
+                                );
+
+                                let horner_data = HornerData::new(
+                                    horner_value_types.as_ptr(),
+                                    horner_value_indices.as_ptr(),
+                                    horner_offsets.as_ptr(),
+                                    horner_sizes.as_ptr(),
+                                    horner_value_types.len() as u32,
+                                );
+
+                                let mut cfg = GateOpsConfig::default();
+                                cfg.is_fixed_on_device = true;
+                                cfg.is_advice_on_device = true;
+                                cfg.is_instance_on_device = true;
+                                cfg.is_previous_value_on_device = true;
+
+                                let mut d_table_values =
+                                    DeviceVec::device_malloc_async(values.len(), &stream).unwrap();
+
+                                gate_evaluation(
+                                    &gate_data,
+                                    &calculation_data,
+                                    &horner_data,
+                                    &mut d_table_values[..],
+                                    &cfg,
+                                )
+                                .unwrap();
+
+                                d_table_values
+                            };
+
+                            stream.synchronize().unwrap();
+                            stream.destroy().unwrap();
+
+                            (d_inputs_prods, table_values)
+                        }
                     );
+                    // );
 
                     let lookup_data = LookupData::new(
                         unsafe { table_values.as_ptr() },
