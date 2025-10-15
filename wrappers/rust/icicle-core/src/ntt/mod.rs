@@ -468,7 +468,7 @@ macro_rules! impl_ntt_bench {
             let device = Device::new(&target, 0);
             set_device(&device).unwrap();
 
-            println!("ICICLE benchmark with {:?}", device);
+            // println!("ICICLE benchmark with {:?}", device);
         }
 
         fn benchmark_ntt<T, F: FieldImpl>(c: &mut Criterion)

@@ -20,7 +20,7 @@ pub fn try_load_and_set_backend_device(device_type: &str) {
     if device_type != "CPU" {
         icicle_runtime::runtime::load_backend_from_env_or_default().unwrap();
     }
-    println!("Setting device {}", device_type);
+    // println!("Setting device {}", device_type);
     let device = icicle_runtime::Device::new(device_type, 0 /* =device_id*/);
     set_device(&device).unwrap();
     set_default_device(&device).unwrap();
@@ -31,7 +31,7 @@ pub fn try_load_and_set_backend_device(device_type: &str) {
 //     if device_type != "CPU" {
 //         icicle_runtime::runtime::load_backend_from_env_or_second().unwrap();
 //     }
-//     println!("Setting device {}", device_type);
+//     // println!("Setting device {}", device_type);
 //     let device = icicle_runtime::Device::new(device_type, 0 /* =device_id*/);
 //     set_device(&device).unwrap();
 //     set_default_device(&device).unwrap();
@@ -396,11 +396,11 @@ pub fn fft_on_device_vec<Scalar: ff::PrimeField, G: FftGroup<Scalar> + ff::Prime
 pub fn print_available_memory(label: &str) {
     let (total, free) = get_available_memory().unwrap();
     let used = total - free;
-    println!("{:?}", label);
-    println!("Total memory: {} MB", total / 1024 / 1024);
-    println!("Free memory: {} MB", free / 1024 / 1024);
-    println!("Used memory: {} MB", used / 1024 / 1024);
-    println!("--------------------------------");
+    // println!("{:?}", label);
+    // println!("Total memory: {} MB", total / 1024 / 1024);
+    // println!("Free memory: {} MB", free / 1024 / 1024);
+    // println!("Used memory: {} MB", used / 1024 / 1024);
+    // println!("--------------------------------");
 }
 
 /// inplace invert

@@ -246,15 +246,15 @@ fn main() {
 
     env_logger::init();
 
-    println!("k = {K}");
+    // println!("k = {K}");
     // time it
-    println!("keygen");
+    // println!("keygen");
     let start = instant::Instant::now();
     let (params, pk) = keygen(K);
     let end = instant::Instant::now();
-    println!("keygen time: {:?}", end.duration_since(start));
+    // println!("keygen time: {:?}", end.duration_since(start));
 
-    println!("saving proving key 💾");
+    // println!("saving proving key 💾");
 
     let path = "pk.key";
 
@@ -264,7 +264,7 @@ fn main() {
         .unwrap();
     writer.flush().unwrap();
 
-    println!("reloading proving key 💾");
+    // println!("reloading proving key 💾");
 
     let f = std::fs::File::open(path).unwrap();
     let mut reader = std::io::BufReader::new(f);
@@ -282,7 +282,7 @@ fn main() {
     )
     .unwrap();
 
-    println!("saving verifier key 💾");
+    // println!("saving verifier key 💾");
 
     let vk = pk.get_vk();
 
@@ -294,7 +294,7 @@ fn main() {
         .unwrap();
     writer.flush().unwrap();
 
-    println!("reloading verifier key 💾");
+    // println!("reloading verifier key 💾");
 
     let f = std::fs::File::open(path).unwrap();
     let mut reader = std::io::BufReader::new(f);
@@ -313,15 +313,15 @@ fn main() {
     .unwrap();
 
     // time it
-    println!("prover");
+    // println!("prover");
     let start = instant::Instant::now();
     let proof = prover(K, &params, &pk);
     let end = instant::Instant::now();
-    println!("prover time: {:?}", end.duration_since(start));
+    // println!("prover time: {:?}", end.duration_since(start));
     // time it
-    println!("verifier");
+    // println!("verifier");
     let start = instant::Instant::now();
     verifier(&params, &vk, &proof);
     let end = instant::Instant::now();
-    println!("verifier time: {:?}", end.duration_since(start));
+    // println!("verifier time: {:?}", end.duration_since(start));
 }

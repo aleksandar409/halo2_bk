@@ -550,9 +550,9 @@ fn main() {
 
     // the commitments will be the first columns of the proof transcript so we can compare them easily
     // here we compare the first 10 bytes of the commitments
-    println!(
-        "Commitments are equal: {:?}",
-        proof_1[..10] == proof_2[..10]
-    );
+    // println!(
+    //     "Commitments are equal: {:?}",
+    //     proof_1[..10] == proof_2[..10]
+    // );
     // ANCHOR_END: test-circuit
 }

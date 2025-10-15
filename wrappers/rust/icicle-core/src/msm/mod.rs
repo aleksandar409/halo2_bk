@@ -333,7 +333,7 @@ macro_rules! impl_msm_bench {
             let device = Device::new(&target, 0);
             set_device(&device).unwrap();
 
-            println!("ICICLE benchmark with {:?}", device);
+            // println!("ICICLE benchmark with {:?}", device);
         }
 
         fn check_msm_batch<C: Curve + MSM<C>>(c: &mut Criterion)

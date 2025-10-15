@@ -94,8 +94,8 @@ fn main() {
         vec![],
         CommitmentScheme::KZGGWC,
     );
-    println!(
-        "Cost of circuit with 8 bit lookup table: \n{}",
-        serde_json::to_string_pretty(&model).unwrap()
-    );
+    // println!(
+    //     "Cost of circuit with 8 bit lookup table: \n{}",
+    //     serde_json::to_string_pretty(&model).unwrap()
+    // );
 }

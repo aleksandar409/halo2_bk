@@ -398,7 +398,7 @@ where
                 );
                 // // log::info!("--- sub evel --- 1 - 2 - 3 --- took {:?}", start.elapsed());
                 // let start = Instant::now();
-                // println!("batchh_invert_assigned time : 3 : {:?}s", start.elapsed());
+                // // println!("batchh_invert_assigned time : 3 : {:?}s", start.elapsed());
                 // Add blinding factors to advice columns
                 for (column_index, advice_values) in column_indices.iter().zip(&mut advice_values) {
                     if !witness.unblinded_advice.contains(column_index) {

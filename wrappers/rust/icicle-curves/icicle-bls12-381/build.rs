@@ -11,8 +11,8 @@ fn main() {
     let main_dir = env::current_dir().expect("Failed to get current directory");
     let icicle_src_dir = PathBuf::from(format!("{}/../../../../icicle", main_dir.display()));
 
-    println!("cargo:rerun-if-env-changed=CXXFLAGS");
-    println!("cargo:rerun-if-changed={}", icicle_src_dir.display());
+    // println!("cargo:rerun-if-env-changed=CXXFLAGS");
+    // println!("cargo:rerun-if-changed={}", icicle_src_dir.display());
 
     // Base config
     let mut config = Config::new(format!("{}", icicle_src_dir.display()));
@@ -55,21 +55,21 @@ fn main() {
         .build_target("install")
         .build();
 
-    println!("cargo:rustc-link-search={}/lib", icicle_install_dir.display());
-    println!("cargo:rustc-link-lib=icicle_field_bls12_381");
-    println!("cargo:rustc-link-lib=icicle_curve_bls12_381");
-    println!("cargo:rustc-link-arg=-Wl,-rpath,{}/lib", icicle_install_dir.display()); // Add RPATH linker arguments
+    // println!("cargo:rustc-link-search={}/lib", icicle_install_dir.display());
+    // println!("cargo:rustc-link-lib=icicle_field_bls12_381");
+    // println!("cargo:rustc-link-lib=icicle_curve_bls12_381");
+    // println!("cargo:rustc-link-arg=-Wl,-rpath,{}/lib", icicle_install_dir.display()); // Add RPATH linker arguments
 
     // default backends dir
     // default backends dir
-    if cfg!(feature = "cuda_backend")
-        || cfg!(feature = "pull_cuda_backend")
-        || cfg!(feature = "metal_backend")
-        || cfg!(feature = "pull_metal_backend")
-    {
-        println!(
-            "cargo:rustc-env=ICICLE_BACKEND_INSTALL_DIR={}/lib/backend",
-            icicle_install_dir.display()
-        );
-    }
+    // if cfg!(feature = "cuda_backend")
+    //     || cfg!(feature = "pull_cuda_backend")
+    //     || cfg!(feature = "metal_backend")
+    //     || cfg!(feature = "pull_metal_backend")
+    // {
+    //     println!(
+    //         "cargo:rustc-env=ICICLE_BACKEND_INSTALL_DIR={}/lib/backend",
+    //         icicle_install_dir.display()
+    //     );
+    // }
 }

@@ -265,6 +265,6 @@ fn main() {
         let prove_time = end - start;
         let vk = pk.get_vk();
         verifier(k, &params, &vk, &proof);
-        println!("proving took: {:?} for k = {}", prove_time, k);
+        // println!("proving took: {:?} for k = {}", prove_time, k);
     }
 }

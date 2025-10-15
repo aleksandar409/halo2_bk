@@ -122,7 +122,7 @@ where
 
     lookups_constraint(&lookup_data, h_values, &cfg).unwrap(); 
 
-    println!("h_values: {:?}", h_values);
+    // println!("h_values: {:?}", h_values);
 }
 
 pub fn check_horner_evaluation<F: FieldImpl>(test_size: usize)
@@ -241,7 +241,7 @@ where
     let expected = F::from_u32(335u32);
     assert_eq!(result[0], expected, "Horner test did not match expected value");
 
-    println!("result: {:?}", result);
+    // println!("result: {:?}", result);
 }
 
 pub fn check_complex_gate_ops<F: FieldImpl>(test_size: usize)
@@ -405,15 +405,15 @@ where
     let horner_offsets   = vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     let horner_sizes = vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 14];
 
-    // println!("calculations: {:?}", calculations);
-    // println!("targets: {:?}", targets);
-    // println!("value_types: {:?}", value_types);
-    // println!("value_indices: {:?}", value_indices);
-    // println!("rotations: {:?}", rotations);
-    // println!("horner_value_types: {:?}", horner_value_types);
-    // println!("horner_value_indices: {:?}", horner_value_indices);
-    // println!("horner_offsets: {:?}", horner_offsets);
-    // println!("horner_sizes: {:?}", horner_sizes);
+    // // println!("calculations: {:?}", calculations);
+    // // println!("targets: {:?}", targets);
+    // // println!("value_types: {:?}", value_types);
+    // // println!("value_indices: {:?}", value_indices);
+    // // println!("rotations: {:?}", rotations);
+    // // println!("horner_value_types: {:?}", horner_value_types);
+    // // println!("horner_value_indices: {:?}", horner_value_indices);
+    // // println!("horner_offsets: {:?}", horner_offsets);
+    // // println!("horner_sizes: {:?}", horner_sizes);
 
     // Build the GateData:
     let gate_data = GateData::new(
@@ -460,9 +460,9 @@ where
         horner_value_types.len() as u32,
     );
 
-    println!("gate_data: {:?}", gate_data);
-    println!("calc_data: {:?}", calc_data);
-    println!("horner_data: {:?}", horner_data);
+    // println!("gate_data: {:?}", gate_data);
+    // println!("calc_data: {:?}", calc_data);
+    // println!("horner_data: {:?}", horner_data);
 
     let mut result = vec![F::zero(); test_size];
     let result_slice = HostSlice::from_mut_slice(&mut result);
@@ -473,5 +473,5 @@ where
     gate_evaluation(&gate_data, &calc_data, &horner_data, result_slice, &cfg)
         .expect("Gate evaluation failed");
 
-    println!("result_slice: {:?}", result_slice);
+    // println!("result_slice: {:?}", result_slice);
 }
