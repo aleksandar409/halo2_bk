@@ -120,7 +120,7 @@ impl<F: WithSmallOrderMulGroup<3>> Argument<F> {
             compressed_expression
         };
 
-        let start = instant::Instant::now();
+        // let start = instant::Instant::now();
         // Get values of input expressions involved in the lookup and compress them
         let compressed_inputs_expressions: Vec<_> = self
             .inputs_expressions
@@ -130,7 +130,7 @@ impl<F: WithSmallOrderMulGroup<3>> Argument<F> {
         // log::trace!("compressed_inputs_expressions {:?}", start.elapsed());
 
         // Get values of table expressions involved in the lookup and compress them
-        let start = instant::Instant::now();
+        // let start = instant::Instant::now();
         let compressed_table_expression = compress_expressions(&self.table_expressions);
         // log::trace!("compressed_table_expression {:?}", start.elapsed());
 
@@ -139,7 +139,7 @@ impl<F: WithSmallOrderMulGroup<3>> Argument<F> {
         let chunk_size = n - blinding_factors - 1;
 
         // compute m(X)
-        let start = instant::Instant::now();
+        // let start = instant::Instant::now();
         let table_index_value_mapping: HashMap<Vec<u8>, usize> = compressed_table_expression
             .par_iter()
             .take(chunk_size)
@@ -148,7 +148,7 @@ impl<F: WithSmallOrderMulGroup<3>> Argument<F> {
             .collect();
         // log::trace!("table_index_value_mapping {:?}", start.elapsed());
 
-        let start = instant::Instant::now();
+        // let start = instant::Instant::now();
         let m_values: Vec<F> = {
             use std::sync::atomic::{AtomicU64, Ordering};
             let m_values: Vec<AtomicU64> = (0..params.n()).map(|_| AtomicU64::new(0)).collect();
@@ -223,7 +223,7 @@ impl<F: WithSmallOrderMulGroup<3>> Argument<F> {
         }
 
         // commit to m(X)
-        let start = instant::Instant::now();
+        // let start = instant::Instant::now();
         let m_commitment = params.commit_lagrange(&m_values, Blind::default()).to_affine();
         // log::trace!("m_commitment {:?}", start.elapsed());
 
@@ -254,7 +254,7 @@ impl<C: CurveAffine> Prepared<C> {
             RHS = τ(X) * Π(φ_i(X)) * (∑ 1/(φ_i(X)) - m(X) / τ(X))))
         */
 
-        let start = instant::Instant::now();
+        // let start = instant::Instant::now();
         let mut stream = IcicleStream::create().unwrap();
         let icicle_beta = device_vec_from_c_scalars(&[*beta], &stream);
 
@@ -288,7 +288,7 @@ impl<C: CurveAffine> Prepared<C> {
 
         // log::trace!(" - log_derivatives_diff {:?}", start.elapsed());
 
-        let start = instant::Instant::now();
+        // let start = instant::Instant::now();
         // Compute the evaluations of the lookup grand sum polynomial
         // over our domain, starting with phi[0] = 0
         let blinding_factors = vk.cs.blinding_factors();
@@ -375,7 +375,7 @@ impl<C: CurveAffine> Prepared<C> {
         }
 
         let grand_sum_blind = Blind(C::Scalar::ZERO);
-        let start = instant::Instant::now();
+        // let start = instant::Instant::now();
         let phi_commitment = params
             .commit_lagrange_with_stream(&phi, grand_sum_blind, &stream)
             .to_affine();

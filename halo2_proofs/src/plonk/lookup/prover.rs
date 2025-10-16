@@ -471,12 +471,12 @@ fn permute_expression_pair<'params, C: CurveAffine, P: Params<'params, C>, R: Rn
             table_expression,
         );
     }*/
-    #[cfg(not(target_arch = "wasm32"))]
-    let start = instant::Instant::now();
+    // #[cfg(not(target_arch = "wasm32"))]
+    // let start = instant::Instant::now();
     let res =
         permute_expression_pair_par(pk, params, domain, rng, input_expression, table_expression);
-    #[cfg(not(target_arch = "wasm32"))]
-    dbg!(start.elapsed());
+    // #[cfg(not(target_arch = "wasm32"))]
+    // dbg!(start.elapsed());
     res
 }
 

@@ -883,14 +883,14 @@ fn bench_coeff_to_extended_parts() {
 
     let poly2 = poly1.clone();
 
-    let coeff_to_extended_timer = Instant::now();
+    // let coeff_to_extended_timer = Instant::now();
     let _ = domain.coeff_to_extended(&poly1, &IcicleStream::default());
     // println!(
     //     "domain.coeff_to_extended time: {}s",
     //     coeff_to_extended_timer.elapsed().as_secs_f64()
     // );
 
-    let coeff_to_extended_parts_timer = Instant::now();
+    // let coeff_to_extended_parts_timer = Instant::now();
     let _ = domain.coeff_to_extended_parts(&poly2);
     // println!(
     //     "domain.coeff_to_extended_parts time: {}s",
@@ -1006,13 +1006,13 @@ fn bench_lagrange_vecs_to_extended() {
         omega = omega * omega;
     }
 
-    let want_timer = Instant::now();
+    // let want_timer = Instant::now();
     let _ = poly_extended_vecs
         .iter()
         .fold(domain.empty_extended(), |acc, p| acc + p);
     // println!("want time: {}s", want_timer.elapsed().as_secs_f64());
     poly_lagrange_vecs.reverse();
-    let got_timer = Instant::now();
+    // let got_timer = Instant::now();
     let _ = domain.lagrange_vecs_to_extended(poly_lagrange_vecs);
     // println!("got time: {}s", got_timer.elapsed().as_secs_f64());
 }
