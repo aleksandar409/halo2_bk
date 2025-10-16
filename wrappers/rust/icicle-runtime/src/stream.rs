@@ -59,7 +59,7 @@ impl Drop for IcicleStream {
             .handle
             .is_null()
         {
-            eprintln!("Warning: IcicleStream was not explicitly destroyed. Make sure to call stream.destroy() to release the stream resource.");
+            // eprintln!("Warning: IcicleStream was not explicitly destroyed. Make sure to call stream.destroy() to release the stream resource.");
             // let _ = unsafe { runtime::icicle_destroy_stream(self.handle) };
         }
     }

@@ -409,11 +409,11 @@ fn render_cell_not_assigned<F: Field>(
             }
         },
     );
-    eprintln!();
-    eprintln!(
-        "  Gate '{}' (applied at offset {}) queries these cells.",
-        gate.name, gate_offset
-    );
+    // eprintln!();
+    // eprintln!(
+    //     "  Gate '{}' (applied at offset {}) queries these cells.",
+    //     gate.name, gate_offset
+    // );
 }
 
 /// Renders `VerifyFailure::ConstraintNotSatisfied`.
@@ -454,7 +454,7 @@ fn render_constraint_not_satisfied<F: Field>(
             .or_insert(format!("x{i}"));
     }
 
-    eprintln!("error: constraint not satisfied");
+    // eprintln!("error: constraint not satisfied");
     emitter::render_cell_layout("  ", location, &columns, &layout, |_, rotation| {
         if rotation == 0 {
             eprint!(" <--{{ Gate '{}' applied here", constraint.gate.name);
@@ -462,22 +462,22 @@ fn render_constraint_not_satisfied<F: Field>(
     });
 
     // Print the unsatisfied constraint, in terms of the local variables.
-    eprintln!();
-    eprintln!("  Constraint '{}':", constraint.name);
-    eprintln!(
-        "    {} = 0",
-        emitter::expression_to_string(
-            &gates[constraint.gate.index].polynomials()[constraint.index],
-            &layout
-        )
-    );
+    // eprintln!();
+    // eprintln!("  Constraint '{}':", constraint.name);
+    // eprintln!(
+    //     "    {} = 0",
+    //     emitter::expression_to_string(
+    //         &gates[constraint.gate.index].polynomials()[constraint.index],
+    //         &layout
+    //     )
+    // );
 
     // Print the map from local variables to assigned values.
-    eprintln!();
-    eprintln!("  Assigned cell values:");
-    for (i, (_, value)) in cell_values.iter().enumerate() {
-        eprintln!("    x{i} = {value}");
-    }
+    // eprintln!();
+    // eprintln!("  Assigned cell values:");
+    // for (i, (_, value)) in cell_values.iter().enumerate() {
+    //     eprintln!("    x{i} = {value}");
+    // }
 }
 
 /// Renders `VerifyFailure::Lookup`.
@@ -585,26 +585,26 @@ fn render_lookup<F: Field>(
         }
     }
 
-    eprintln!("error: lookup input does not exist in table");
-    eprint!("  (");
+    // eprintln!("error: lookup input does not exist in table");
+    // eprint!("  (");
 
-    #[cfg(not(feature = "mv-lookup"))]
-    for i in 0..lookup.input_expressions.len() {
-        eprint!("{}L{}", if i == 0 { "" } else { ", " }, i);
-    }
+    // #[cfg(not(feature = "mv-lookup"))]
+    // for i in 0..lookup.input_expressions.len() {
+    //     eprint!("{}L{}", if i == 0 { "" } else { ", " }, i);
+    // }
 
-    #[cfg(feature = "mv-lookup")]
-    for input_expressions in lookup.inputs_expressions.iter() {
-        for i in 0..input_expressions.len() {
-            eprint!("{}L{}", if i == 0 { "" } else { ", " }, i);
-        }
-    }
+    // #[cfg(feature = "mv-lookup")]
+    // for input_expressions in lookup.inputs_expressions.iter() {
+    //     for i in 0..input_expressions.len() {
+    //         eprint!("{}L{}", if i == 0 { "" } else { ", " }, i);
+    //     }
+    // }
 
-    eprint!(") ∉ (");
-    for (i, column) in lookup_columns.enumerate() {
-        eprint!("{}{}", if i == 0 { "" } else { ", " }, column);
-    }
-    eprintln!(")");
+    // eprint!(") ∉ (");
+    // for (i, column) in lookup_columns.enumerate() {
+    //     eprint!("{}{}", if i == 0 { "" } else { ", " }, column);
+    // }
+    // eprintln!(")");
 
     #[cfg(not(feature = "mv-lookup"))]
     let iterator = lookup.input_expressions.iter().enumerate();
@@ -620,8 +620,8 @@ fn render_lookup<F: Field>(
                 .map(move |(i, input_expression)| (i, input_expression))
         });
 
-    eprintln!();
-    eprintln!("  Lookup inputs:");
+    // eprintln!();
+    // eprintln!("  Lookup inputs:");
     for (i, input) in iterator {
         // Fetch the cell values (since we don't store them in VerifyFailure::Lookup).
         let cell_values = input.evaluate(
@@ -663,15 +663,15 @@ fn render_lookup<F: Field>(
                 .or_insert(format!("x{i}"));
         }
 
-        if i != 0 {
-            eprintln!();
-        }
-        eprintln!(
-            "    L{} = {}",
-            i,
-            emitter::expression_to_string(input, &layout)
-        );
-        eprintln!("    ^");
+        // if i != 0 {
+        //     eprintln!();
+        // }
+        // eprintln!(
+        //     "    L{} = {}",
+        //     i,
+        //     emitter::expression_to_string(input, &layout)
+        // );
+        // eprintln!("    ^");
 
         emitter::render_cell_layout("    | ", location, &columns, &layout, |_, rotation| {
             if rotation == 0 {
@@ -680,11 +680,11 @@ fn render_lookup<F: Field>(
         });
 
         // Print the map from local variables to assigned values.
-        eprintln!("    |");
-        eprintln!("    | Assigned cell values:");
-        for (i, (_, value)) in cell_values.iter().enumerate() {
-            eprintln!("    |   x{i} = {value}");
-        }
+        // eprintln!("    |");
+        // eprintln!("    | Assigned cell values:");
+        // for (i, (_, value)) in cell_values.iter().enumerate() {
+        //     eprintln!("    |   x{i} = {value}");
+        // }
     }
 }
 
@@ -774,19 +774,19 @@ fn render_shuffle<F: Field>(
         }
     }
 
-    eprintln!("error: input does not exist in shuffle");
-    eprint!("  (");
-    for i in 0..shuffle.input_expressions.len() {
-        eprint!("{}L{}", if i == 0 { "" } else { ", " }, i);
-    }
-    eprint!(") <-> (");
-    for (i, column) in shuffle_columns.enumerate() {
-        eprint!("{}{}", if i == 0 { "" } else { ", " }, column);
-    }
-    eprintln!(")");
+    // eprintln!("error: input does not exist in shuffle");
+    // eprint!("  (");
+    // for i in 0..shuffle.input_expressions.len() {
+    //     eprint!("{}L{}", if i == 0 { "" } else { ", " }, i);
+    // }
+    // eprint!(") <-> (");
+    // for (i, column) in shuffle_columns.enumerate() {
+    //     eprint!("{}{}", if i == 0 { "" } else { ", " }, column);
+    // }
+    // eprintln!(")");
 
-    eprintln!();
-    eprintln!("  Shuffle '{name}' inputs:");
+    // eprintln!();
+    // eprintln!("  Shuffle '{name}' inputs:");
     for (i, input) in shuffle.input_expressions.iter().enumerate() {
         // Fetch the cell values (since we don't store them in VerifyFailure::Shuffle).
         let cell_values = input.evaluate(
@@ -828,15 +828,15 @@ fn render_shuffle<F: Field>(
                 .or_insert(format!("x{i}"));
         }
 
-        if i != 0 {
-            eprintln!();
-        }
-        eprintln!(
-            "    Sh{} = {}",
-            i,
-            emitter::expression_to_string(input, &layout)
-        );
-        eprintln!("    ^");
+        // if i != 0 {
+        //     eprintln!();
+        // }
+        // eprintln!(
+        //     "    Sh{} = {}",
+        //     i,
+        //     emitter::expression_to_string(input, &layout)
+        // );
+        // eprintln!("    ^");
 
         emitter::render_cell_layout("    | ", location, &columns, &layout, |_, rotation| {
             if rotation == 0 {
@@ -845,11 +845,11 @@ fn render_shuffle<F: Field>(
         });
 
         // Print the map from local variables to assigned values.
-        eprintln!("    |");
-        eprintln!("    | Assigned cell values:");
-        for (i, (_, value)) in cell_values.iter().enumerate() {
-            eprintln!("    |   x{i} = {value}");
-        }
+        // eprintln!("    |");
+        // eprintln!("    | Assigned cell values:");
+        // for (i, (_, value)) in cell_values.iter().enumerate() {
+        //     eprintln!("    |   x{i} = {value}");
+        // }
     }
 }
 

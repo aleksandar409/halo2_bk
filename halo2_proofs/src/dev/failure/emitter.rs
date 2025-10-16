@@ -111,30 +111,30 @@ pub(super) fn render_cell_layout(
         );
     }
 
-    eprintln!();
-    eprint!("{prefix}  +--------+");
-    for &width in widths.iter() {
-        eprint!("{}+", padded('-', width, ""));
-    }
-    eprintln!();
+    // eprintln!();
+    // eprint!("{prefix}  +--------+");
+    // for &width in widths.iter() {
+    //     eprint!("{}+", padded('-', width, ""));
+    // }
+    // eprintln!();
     for (rotation, row) in layout {
-        eprint!(
-            "{}  |{}|",
-            prefix,
-            padded(' ', 8, &(offset.unwrap_or(0) + rotation).to_string())
-        );
+        // eprint!(
+        //     "{}  |{}|",
+        //     prefix,
+        //     padded(' ', 8, &(offset.unwrap_or(0) + rotation).to_string())
+        // );
         for ((col, _), &width) in columns.iter().zip(widths.iter()) {
-            eprint!(
-                "{}|",
-                padded(
-                    ' ',
-                    width,
-                    row.get(col).map(|s| s.as_str()).unwrap_or_default()
-                )
-            );
+            // eprint!(
+            //     "{}|",
+            //     padded(
+            //         ' ',
+            //         width,
+            //         row.get(col).map(|s| s.as_str()).unwrap_or_default()
+            //     )
+            // );
         }
         highlight_row(offset, *rotation);
-        eprintln!();
+        // eprintln!();
     }
 }
 

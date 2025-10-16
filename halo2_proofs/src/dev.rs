@@ -1362,7 +1362,7 @@ impl<F: FromUniformBytes<64> + Ord> MockProver<F> {
         if let Err(errs) = self.verify() {
             for err in errs {
                 err.emit(self);
-                eprintln!();
+                // eprintln!();
             }
             panic!("circuit was not satisfied");
         }
@@ -1387,7 +1387,7 @@ impl<F: FromUniformBytes<64> + Ord> MockProver<F> {
         if let Err(errs) = self.verify_at_rows(gate_row_ids, lookup_input_row_ids) {
             for err in errs {
                 err.emit(self);
-                eprintln!();
+                // eprintln!();
             }
             panic!("circuit was not satisfied");
         }
