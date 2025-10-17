@@ -1402,10 +1402,10 @@ namespace msm {
     unsigned c = (config.c == 0) ? get_optimal_c(msm_size) : config.c;
     
     // Log actual c value used (for RTX 6000 optimization analysis)
-    if (config.c == 0) {
-      ICICLE_LOG_INFO << "MSM auto-selected c=" << c << " for size=" << msm_size 
-                      << " (formula: ceil(log2(" << msm_size << "))-4)";
-    }
+    // if (config.c == 0) {
+    //   ICICLE_LOG_INFO << "MSM auto-selected c=" << c << " for size=" << msm_size 
+    //                   << " (formula: ceil(log2(" << msm_size << "))-4)";
+    // }
     
     if (c > 30) {
       ICICLE_LOG_WARNING << "msm: c value is much too high - should be lower than 30, reducing to 30";
@@ -1415,7 +1415,7 @@ namespace msm {
       c = min(c, MAX_C_FOR_PRECOMPUTATION); // limit precomputation c so we won't run into bucket memory overflow in msm
                                             // (TODO - find better solution)
 
-    ICICLE_LOG_INFO << "final cvalue : c=" << c << "\n";
+    // ICICLE_LOG_INFO << "final cvalue : c=" << c << "\n";
 
     const int _nof_chunks = get_nof_chunks(config.ext);
     int nof_chunks, min_nof_chunks;
