@@ -112,12 +112,21 @@ impl<T> PermutationData<T> {
     }
 }
 
-extern "C" {
-    pub fn bn254_permutation_evaluation(
-        perm_data: *const PermutationData<std::ffi::c_void>,
-        config: *const PermutationConfig,
-        results: *mut std::ffi::c_void,
-    ) -> eIcicleError;
+use icicle_runtime::memory::HostOrDeviceSlice;
+
+// FFI binding for BN254
+mod bn254 {
+    use super::*;
+    use crate::traits::FieldImpl;
+
+    extern "C" {
+        #[link_name = "bn254_permutation_evaluation"]
+        pub(crate) fn permutation_evaluation_ffi(
+            perm_data: *const PermutationData<std::ffi::c_void>,
+            config: *const PermutationConfig,
+            results: *mut std::ffi::c_void,
+        ) -> eIcicleError;
+    }
 }
 
 pub fn permutation_evaluation<F: FieldImpl>(
@@ -127,7 +136,7 @@ pub fn permutation_evaluation<F: FieldImpl>(
 ) -> Result<(), eIcicleError> {
     let results_ptr = results.as_mut_ptr();
     let result = unsafe {
-        bn254_permutation_evaluation(
+        bn254::permutation_evaluation_ffi(
             perm_data as *const PermutationData<F> as *const PermutationData<std::ffi::c_void>,
             config as *const PermutationConfig,
             results_ptr as *mut std::ffi::c_void,
