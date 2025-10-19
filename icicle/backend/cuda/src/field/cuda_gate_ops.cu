@@ -12,7 +12,7 @@
 #include "icicle/fields/field_config.h"
 using namespace field_config;
 
-#define MAX_THREADS_PER_BLOCK 512
+#define MAX_THREADS_PER_BLOCK 256
 
 /*============================== Generic Gate Operation Template ==============================*/
 
