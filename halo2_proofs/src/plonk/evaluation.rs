@@ -599,7 +599,16 @@ impl<C: CurveAffine> Evaluator<C> {
                         let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_values, &stream);
                         values = Polynomial::from_vec(halo2_result);
                         
+                        // Synchronize stream to ensure all GPU operations complete
                         stream.synchronize().unwrap();
+                        
+                        // CRITICAL: Explicitly drop device memory BEFORE destroying the stream
+                        // This prevents "invalid active device" errors when DeviceVec destructors run
+                        drop(d_values);
+                        drop(d_perm_cosets);
+                        drop(d_perm_products);
+                        
+                        // Now safe to destroy the stream
                         stream.destroy().unwrap();
                         
                     } else {
