@@ -324,7 +324,17 @@ namespace icicle {
 
 /************************************ REGISTRATION ************************************/
 
-REGISTER_PERMUTATION_EVALUATION_BACKEND("CUDA", permutation_evaluation_cuda);
+// Explicit function for registration
+static eIcicleError permutation_evaluation_cuda_backend(
+    const Device& device,
+    const PermutationData<scalar_t>& perm_data,
+    const PermutationConfig& config,
+    scalar_t* results)
+{
+    return permutation_evaluation_cuda<scalar_t>(device, perm_data, config, results);
+}
+
+REGISTER_PERMUTATION_EVALUATION_BACKEND("CUDA", permutation_evaluation_cuda_backend);
 
 } // namespace icicle
 
