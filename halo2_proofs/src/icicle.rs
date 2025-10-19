@@ -653,7 +653,7 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
         );
         
         match result {
-            icicle_runtime::errors::eIcicleError::SUCCESS => Ok(()),
+            icicle_runtime::errors::eIcicleError::Success => Ok(()),
             e => Err(format!("Permutation evaluation failed: {:?}", e)),
         }
     }
