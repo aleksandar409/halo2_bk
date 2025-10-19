@@ -133,6 +133,9 @@ __global__ void permutation_constraint_kernel(
     S beta_term = beta_val * omega_power;
     S current_delta = delta_start_val * omega_power;
     
+    // DELTA constant for BN254 = 0x09 (multiplicative subgroup generator)
+    S delta_const = S::from(9);
+    
     for (int set_idx = 0; set_idx < num_sets; set_idx++) {
         const S* z_coset = permutation_products_ptr[set_idx];
         
@@ -172,12 +175,12 @@ __global__ void permutation_constraint_kernel(
             
             S term = p_val + delta_power + gamma_val;
             right = right * term;
-            delta_power = delta_power * S::delta();
+            delta_power = delta_power * delta_const;
         }
         
         S constraint = (left - right) * l_active_row[idx];
         result = result * y_val + constraint;
-        current_delta = current_delta * S::delta();
+        current_delta = current_delta * delta_const;
     }
     
     values[idx] = result;
