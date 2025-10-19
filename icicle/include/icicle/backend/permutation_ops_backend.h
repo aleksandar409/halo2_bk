@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include "icicle/permutation_ops.h"
 #include "icicle/fields/field_config.h"
 using namespace field_config;
