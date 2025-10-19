@@ -265,6 +265,8 @@ template cudaError_t permutation_evaluation_cuda<scalar_t>(
 
 namespace icicle {
 
+  using namespace field_config;
+
   eIcicleError permutationEvaluationImpl(
     const void* const* permutation_products,
     const void* fixed_cosets,
