@@ -48,6 +48,7 @@ if (FIELD)
     if(GATEOPS)
         target_sources(icicle_cuda_field PRIVATE
             src/field/cuda_gate_ops.cu
+            src/permutation_ops.cu
         )
     endif()
     target_include_directories(icicle_cuda_field PRIVATE include)
