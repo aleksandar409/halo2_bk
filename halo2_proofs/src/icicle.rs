@@ -593,7 +593,7 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
     // Create array of device pointers for permutation products
     let perm_prod_ptrs: Vec<*const std::ffi::c_void> = permutation_products
         .iter()
-        .map(|v| v.as_ptr() as *const std::ffi::c_void)
+        .map(|v| unsafe { v.as_ptr() as *const std::ffi::c_void })
         .collect();
     
     let d_perm_prod_ptrs = {
@@ -606,7 +606,7 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
     // Create array of device pointers for perm cosets
     let perm_coset_ptrs: Vec<*const std::ffi::c_void> = perm_cosets
         .iter()
-        .map(|v| v.as_ptr() as *const std::ffi::c_void)
+        .map(|v| unsafe { v.as_ptr() as *const std::ffi::c_void })
         .collect();
     
     let d_perm_coset_ptrs = {
@@ -622,8 +622,8 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
         is_data_on_device: true,
     };
     
-    unsafe {
-        let result = permutation_evaluation(
+    let result = unsafe {
+        permutation_evaluation(
             d_perm_prod_ptrs.as_ptr() as *const *const std::ffi::c_void,
             fixed_cosets.as_ptr() as *const std::ffi::c_void,
             advice_cosets.as_ptr() as *const std::ffi::c_void,
@@ -650,11 +650,11 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
             isize,
             blinding_factors,
             &config as *const PermutationConfig,
-        );
-        
-        match result {
-            icicle_runtime::errors::eIcicleError::Success => Ok(()),
-            e => Err(format!("Permutation evaluation failed: {:?}", e)),
-        }
+        )
+    };
+    
+    match result {
+        icicle_runtime::errors::eIcicleError::Success => Ok(()),
+        e => Err(format!("Permutation evaluation failed: {:?}", e)),
     }
 }
