@@ -501,16 +501,54 @@ pub fn inplace_scalar_sub(device_vec: &mut DeviceSlice<ScalarField>, scalar: &De
     scalar_sub(scalar, d_copy, device_vec, &cfg).unwrap();
 }
 
+#[repr(C)]
+struct PermutationConfig {
+    stream: *mut std::ffi::c_void,
+    is_async: bool,
+    is_data_on_device: bool,
+}
+
+extern "C" {
+    fn permutation_evaluation(
+        permutation_products: *const *const std::ffi::c_void,
+        fixed_cosets: *const std::ffi::c_void,
+        advice_cosets: *const std::ffi::c_void,
+        instance_cosets: *const std::ffi::c_void,
+        perm_cosets: *const *const std::ffi::c_void,
+        l0: *const std::ffi::c_void,
+        l_last: *const std::ffi::c_void,
+        l_active_row: *const std::ffi::c_void,
+        column_types: *const i32,
+        column_indices: *const i32,
+        beta: *const std::ffi::c_void,
+        gamma: *const std::ffi::c_void,
+        y: *const std::ffi::c_void,
+        delta_start: *const std::ffi::c_void,
+        extended_omega: *const std::ffi::c_void,
+        values: *mut std::ffi::c_void,
+        extended_len: u32,
+        num_sets: u32,
+        chunk_len: u32,
+        num_fixed: u32,
+        num_advice: u32,
+        num_instance: u32,
+        rot_scale: u32,
+        isize: i32,
+        blinding_factors: i32,
+        config: *const PermutationConfig,
+    ) -> icicle_runtime::errors::eIcicleError;
+}
+
 /// GPU-accelerated permutation constraint evaluation
 pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
     permutation_products: &[DeviceVec<ScalarField>],
-    fixed_cosets: &DeviceVec<ScalarField>,
+    fixed_cosets: &DeviceSlice<ScalarField>,
     advice_cosets: &DeviceVec<ScalarField>,
     instance_cosets: &DeviceVec<ScalarField>,
     perm_cosets: &[DeviceVec<ScalarField>],
-    l0: &DeviceVec<ScalarField>,
-    l_last: &DeviceVec<ScalarField>,
-    l_active_row: &DeviceVec<ScalarField>,
+    l0: &DeviceSlice<ScalarField>,
+    l_last: &DeviceSlice<ScalarField>,
+    l_active_row: &DeviceSlice<ScalarField>,
     column_types: &[i32],
     column_indices: &[i32],
     beta: &C::Scalar,
@@ -528,7 +566,6 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
     blinding_factors: i32,
     stream: &IcicleStream,
 ) -> Result<(), String> {
-    use icicle_core::permutation::{permutation_evaluation, PermutationConfig};
     use icicle_runtime::memory::HostSlice;
     
     // Upload scalar challenges
@@ -579,10 +616,11 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
         d
     };
     
-    let mut config = PermutationConfig::default();
-    config.stream = stream.into();
-    config.is_async = true;
-    config.is_data_on_device = true;
+    let config = PermutationConfig {
+        stream: stream.into(),
+        is_async: true,
+        is_data_on_device: true,
+    };
     
     unsafe {
         let result = permutation_evaluation(

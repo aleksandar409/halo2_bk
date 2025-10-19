@@ -596,7 +596,8 @@ impl<C: CurveAffine> Evaluator<C> {
                         ).expect("GPU permutation evaluation failed");
                         
                         // Copy result back
-                        values = c_scalars_from_device_vec(&mut d_values, &stream);
+                        let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_values, &stream);
+                        values = Polynomial::from_vec(halo2_result);
                         
                         stream.synchronize().unwrap();
                         stream.destroy().unwrap();
