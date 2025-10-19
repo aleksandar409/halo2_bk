@@ -1,6 +1,6 @@
 use crate::traits::FieldImpl;
 use icicle_runtime::{
-    errors::eIcicleError, stream::IcicleStreamHandle,
+    errors::eIcicleError, memory::HostOrDeviceSlice, stream::IcicleStreamHandle,
 };
 
 #[repr(C)]
@@ -112,40 +112,61 @@ impl<T> PermutationData<T> {
     }
 }
 
-use icicle_runtime::memory::HostOrDeviceSlice;
-
-// FFI binding for BN254
-mod bn254 {
-    use super::*;
-    use crate::traits::FieldImpl;
-
-    extern "C" {
-        #[link_name = "bn254_permutation_evaluation"]
-        pub(crate) fn permutation_evaluation_ffi(
-            perm_data: *const PermutationData<std::ffi::c_void>,
-            config: *const PermutationConfig,
-            results: *mut std::ffi::c_void,
-        ) -> eIcicleError;
-    }
+pub trait PermutationOps<F: FieldImpl> {
+    fn permutation_evaluation(
+        perm_data: &PermutationData<F>,
+        config: &PermutationConfig,
+        results: &mut (impl HostOrDeviceSlice<F> + ?Sized),
+    ) -> Result<(), eIcicleError>;
 }
 
-pub fn permutation_evaluation<F: FieldImpl>(
-    perm_data: &PermutationData<F>,
-    config: &PermutationConfig,
-    results: &mut (impl HostOrDeviceSlice<F> + ?Sized),
-) -> Result<(), eIcicleError> {
-    let results_ptr = results.as_mut_ptr();
-    let result = unsafe {
-        bn254::permutation_evaluation_ffi(
-            perm_data as *const PermutationData<F> as *const PermutationData<std::ffi::c_void>,
-            config as *const PermutationConfig,
-            results_ptr as *mut std::ffi::c_void,
-        )
+#[macro_export]
+macro_rules! impl_permutation_ops {
+    (
+      $field_prefix:literal,
+      $field_prefix_ident:ident,
+      $field:ident,
+      $field_config:ident
+    ) => {
+        mod $field_prefix_ident {
+            use crate::permutation_ops::{PermutationData, PermutationConfig, HostOrDeviceSlice};
+            use icicle_runtime::errors::eIcicleError;
+
+            extern "C" {
+                #[link_name = concat!($field_prefix, "_permutation_evaluation")]
+                pub(crate) fn permutation_evaluation_ffi(
+                    perm_data: *const PermutationData<$field>,
+                    config: *const PermutationConfig,
+                    results: *mut $field,
+                ) -> eIcicleError;
+            }
+        }
+
+        impl PermutationOps<$field> for $field_config {
+            fn permutation_evaluation(
+                perm_data: &PermutationData<$field>,
+                config: &PermutationConfig,
+                results: &mut (impl HostOrDeviceSlice<$field> + ?Sized),
+            ) -> Result<(), eIcicleError> {
+                unsafe {
+                    $field_prefix_ident::permutation_evaluation_ffi(
+                        perm_data as *const PermutationData<$field>,
+                        config as *const PermutationConfig,
+                        results.as_mut_ptr(),
+                    )
+                    .wrap()
+                }
+            }
+        }
     };
-    
-    match result {
-        eIcicleError::Success => Ok(()),
-        e => Err(e),
-    }
 }
+
+// Implement for BN254 (the field used in halo2)
+use crate::field::Field;
+
+#[cfg(feature = "bn254")]
+pub type ScalarField = Field<8, crate::curve::ScalarCfg>;
+
+#[cfg(feature = "bn254")]
+impl_permutation_ops!("bn254", bn254_impl, ScalarField, crate::curve::ScalarCfg);
 
