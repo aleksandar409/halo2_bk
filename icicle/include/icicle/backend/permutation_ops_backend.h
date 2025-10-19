@@ -1,39 +1,26 @@
-#ifndef ICICLE_PERMUTATION_OPS_BACKEND_H
-#define ICICLE_PERMUTATION_OPS_BACKEND_H
+#pragma once
 
 #include "icicle/permutation_ops.h"
+#include "icicle/fields/field_config.h"
+using namespace field_config;
 
 namespace icicle {
 
-  eIcicleError permutationEvaluationImpl(
-    const void* const* permutation_products,
-    const void* fixed_cosets,
-    const void* advice_cosets,
-    const void* instance_cosets,
-    const void* const* perm_cosets,
-    const void* l0,
-    const void* l_last,
-    const void* l_active_row,
-    const int* column_types,
-    const int* column_indices,
-    const void* beta,
-    const void* gamma,
-    const void* y,
-    const void* delta_start,
-    const void* extended_omega,
-    void* values,
-    uint32_t extended_len,
-    uint32_t num_sets,
-    uint32_t chunk_len,
-    uint32_t num_fixed,
-    uint32_t num_advice,
-    uint32_t num_instance,
-    uint32_t rot_scale,
-    int32_t isize,
-    int32_t blinding_factors,
-    const PermutationConfig* config);
+  using permutationEvaluationImpl = std::function<eIcicleError(
+    const Device& device,
+    const PermutationData<scalar_t>& perm_data,
+    const PermutationConfig& config,
+    scalar_t* results)>;
+
+  void register_permutation_evaluation(const std::string& deviceType, permutationEvaluationImpl impl);
+
+#define REGISTER_PERMUTATION_EVALUATION_BACKEND(DEVICE_TYPE, FUNC)                                     \
+  namespace {                                                                                          \
+    static bool UNIQUE(_reg_permutation_evaluation) = []() -> bool {                                  \
+      register_permutation_evaluation(DEVICE_TYPE, FUNC);                                             \
+      return true;                                                                                     \
+    }();                                                                                               \
+  }
 
 } // namespace icicle
-
-#endif // ICICLE_PERMUTATION_OPS_BACKEND_H
 

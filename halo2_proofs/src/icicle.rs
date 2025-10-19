@@ -501,43 +501,7 @@ pub fn inplace_scalar_sub(device_vec: &mut DeviceSlice<ScalarField>, scalar: &De
     scalar_sub(scalar, d_copy, device_vec, &cfg).unwrap();
 }
 
-#[repr(C)]
-struct PermutationConfig {
-    stream: *mut std::ffi::c_void,
-    is_async: bool,
-    is_data_on_device: bool,
-}
-
-extern "C" {
-    fn permutation_evaluation(
-        permutation_products: *const *const std::ffi::c_void,
-        fixed_cosets: *const std::ffi::c_void,
-        advice_cosets: *const std::ffi::c_void,
-        instance_cosets: *const std::ffi::c_void,
-        perm_cosets: *const *const std::ffi::c_void,
-        l0: *const std::ffi::c_void,
-        l_last: *const std::ffi::c_void,
-        l_active_row: *const std::ffi::c_void,
-        column_types: *const i32,
-        column_indices: *const i32,
-        beta: *const std::ffi::c_void,
-        gamma: *const std::ffi::c_void,
-        y: *const std::ffi::c_void,
-        delta_start: *const std::ffi::c_void,
-        extended_omega: *const std::ffi::c_void,
-        values: *mut std::ffi::c_void,
-        extended_len: u32,
-        num_sets: u32,
-        chunk_len: u32,
-        num_fixed: u32,
-        num_advice: u32,
-        num_instance: u32,
-        rot_scale: u32,
-        isize: i32,
-        blinding_factors: i32,
-        config: *const PermutationConfig,
-    ) -> icicle_runtime::errors::eIcicleError;
-}
+use icicle_core::permutation_ops::{PermutationConfig, PermutationData};
 
 /// GPU-accelerated permutation constraint evaluation
 pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
@@ -616,45 +580,41 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
         d
     };
     
-    let config = PermutationConfig {
-        stream: stream.into(),
-        is_async: true,
-        is_data_on_device: true,
-    };
+    let perm_data = PermutationData::new(
+        d_perm_prod_ptrs.as_ptr() as *const *const ScalarField,
+        fixed_cosets.as_ptr() as *const ScalarField,
+        advice_cosets.as_ptr() as *const ScalarField,
+        instance_cosets.as_ptr() as *const ScalarField,
+        d_perm_coset_ptrs.as_ptr() as *const *const ScalarField,
+        l0.as_ptr() as *const ScalarField,
+        l_last.as_ptr() as *const ScalarField,
+        l_active_row.as_ptr() as *const ScalarField,
+        d_column_types.as_ptr(),
+        d_column_indices.as_ptr(),
+        d_beta.as_ptr() as *const ScalarField,
+        d_gamma.as_ptr() as *const ScalarField,
+        d_y.as_ptr() as *const ScalarField,
+        d_delta_start.as_ptr() as *const ScalarField,
+        d_extended_omega.as_ptr() as *const ScalarField,
+        values.len() as u32,
+        permutation_products.len() as u32,
+        chunk_len as u32,
+        num_fixed as u32,
+        num_advice as u32,
+        num_instance as u32,
+        rot_scale as u32,
+        isize,
+        blinding_factors,
+    );
     
-    let result = unsafe {
-        permutation_evaluation(
-            d_perm_prod_ptrs.as_ptr() as *const *const std::ffi::c_void,
-            fixed_cosets.as_ptr() as *const std::ffi::c_void,
-            advice_cosets.as_ptr() as *const std::ffi::c_void,
-            instance_cosets.as_ptr() as *const std::ffi::c_void,
-            d_perm_coset_ptrs.as_ptr() as *const *const std::ffi::c_void,
-            l0.as_ptr() as *const std::ffi::c_void,
-            l_last.as_ptr() as *const std::ffi::c_void,
-            l_active_row.as_ptr() as *const std::ffi::c_void,
-            d_column_types.as_ptr(),
-            d_column_indices.as_ptr(),
-            d_beta.as_ptr() as *const std::ffi::c_void,
-            d_gamma.as_ptr() as *const std::ffi::c_void,
-            d_y.as_ptr() as *const std::ffi::c_void,
-            d_delta_start.as_ptr() as *const std::ffi::c_void,
-            d_extended_omega.as_ptr() as *const std::ffi::c_void,
-            values.as_mut_ptr() as *mut std::ffi::c_void,
-            values.len() as u32,
-            permutation_products.len() as u32,
-            chunk_len as u32,
-            num_fixed as u32,
-            num_advice as u32,
-            num_instance as u32,
-            rot_scale as u32,
-            isize,
-            blinding_factors,
-            &config as *const PermutationConfig,
-        )
-    };
+    let mut config = PermutationConfig::default();
+    config.stream_handle = stream.into();
+    config.is_data_on_device = true;
+    config.is_async = true;
     
-    match result {
-        icicle_runtime::errors::eIcicleError::Success => Ok(()),
-        e => Err(format!("Permutation evaluation failed: {:?}", e)),
-    }
+    icicle_core::permutation_ops::permutation_evaluation(
+        &perm_data,
+        &config,
+        values,
+    ).map_err(|e| format!("Permutation evaluation failed: {:?}", e))
 }

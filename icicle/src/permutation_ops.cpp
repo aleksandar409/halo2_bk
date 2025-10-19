@@ -1,65 +1,54 @@
 #include "icicle/permutation_ops.h"
 #include "icicle/backend/permutation_ops_backend.h"
+#include "icicle/device.h"
+#include "icicle/runtime.h"
+#include "icicle/utils/log.h"
+#include "icicle/utils/utils.h"
+#include <unordered_map>
 
 namespace icicle {
 
-  extern "C" eIcicleError permutation_evaluation(
-    const void* const* permutation_products,
-    const void* fixed_cosets,
-    const void* advice_cosets,
-    const void* instance_cosets,
-    const void* const* perm_cosets,
-    const void* l0,
-    const void* l_last,
-    const void* l_active_row,
-    const int* column_types,
-    const int* column_indices,
-    const void* beta,
-    const void* gamma,
-    const void* y,
-    const void* delta_start,
-    const void* extended_omega,
-    void* values,
-    uint32_t extended_len,
-    uint32_t num_sets,
-    uint32_t chunk_len,
-    uint32_t num_fixed,
-    uint32_t num_advice,
-    uint32_t num_instance,
-    uint32_t rot_scale,
-    int32_t isize,
-    int32_t blinding_factors,
-    const PermutationConfig* config)
+  std::unordered_map<std::string, permutationEvaluationImpl>& get_permutation_evaluation_backend_map()
   {
-    return permutationEvaluationImpl(
-      permutation_products,
-      fixed_cosets,
-      advice_cosets,
-      instance_cosets,
-      perm_cosets,
-      l0,
-      l_last,
-      l_active_row,
-      column_types,
-      column_indices,
-      beta,
-      gamma,
-      y,
-      delta_start,
-      extended_omega,
-      values,
-      extended_len,
-      num_sets,
-      chunk_len,
-      num_fixed,
-      num_advice,
-      num_instance,
-      rot_scale,
-      isize,
-      blinding_factors,
-      config
-    );
+    static std::unordered_map<std::string, permutationEvaluationImpl> s_permutation_eval_backend;
+    return s_permutation_eval_backend;
   }
 
-}
+  void register_permutation_evaluation(const std::string& deviceType, permutationEvaluationImpl impl)
+  {
+    get_permutation_evaluation_backend_map()[deviceType] = impl;
+  }
+
+  template <typename T>
+  eIcicleError permutation_evaluation(
+    const PermutationData<T>& perm_data,
+    const PermutationConfig& config,
+    T* results)
+  {
+    Device device = get_active_device();
+    auto& backend_map = get_permutation_evaluation_backend_map();
+    auto it = backend_map.find(device.get_device_type());
+    if (it == backend_map.end()) {
+      ICICLE_LOG_ERROR << "Permutation evaluation backend not found for device " << device;
+      return eIcicleError::API_NOT_IMPLEMENTED;
+    }
+    return it->second(device, perm_data, config, results);
+  }
+
+  // Explicit template instantiation
+  template eIcicleError permutation_evaluation<scalar_t>(
+    const PermutationData<scalar_t>&,
+    const PermutationConfig&,
+    scalar_t*);
+
+  // C-style wrapper for FFI
+  extern "C" eIcicleError CONCAT_EXPAND(ICICLE_FFI_PREFIX, permutation_evaluation)(
+    const PermutationData<scalar_t>* perm_data,
+    const PermutationConfig* config,
+    scalar_t* results)
+  {
+    return permutation_evaluation(*perm_data, *config, results);
+  }
+
+} // namespace icicle
 
