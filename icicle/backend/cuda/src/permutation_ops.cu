@@ -271,22 +271,23 @@ namespace icicle {
 
   using namespace field_config;
 
+  template <typename S = scalar_t>
   eIcicleError permutation_evaluation_cuda(
     const Device& device,
-    const PermutationData<scalar_t>& perm_data,
+    const PermutationData<S>& perm_data,
     const PermutationConfig& config,
-    scalar_t* results)
+    S* results)
   {
     cudaStream_t stream = config.stream 
         ? static_cast<cudaStream_t>(config.stream) 
         : nullptr;
     
-    cudaError_t err = permutation::permutation_evaluation_cuda<scalar_t>(
-        reinterpret_cast<const scalar_t* const*>(perm_data.permutation_products),
+    cudaError_t err = permutation::permutation_evaluation_cuda<S>(
+        reinterpret_cast<const S* const*>(perm_data.permutation_products),
         perm_data.fixed_cosets,
         perm_data.advice_cosets,
         perm_data.instance_cosets,
-        reinterpret_cast<const scalar_t* const*>(perm_data.perm_cosets),
+        reinterpret_cast<const S* const*>(perm_data.perm_cosets),
         perm_data.l0,
         perm_data.l_last,
         perm_data.l_active_row,
@@ -323,7 +324,7 @@ namespace icicle {
 
 /************************************ REGISTRATION ************************************/
 
-REGISTER_PERMUTATION_EVALUATION_BACKEND("CUDA", permutation_evaluation_cuda<scalar_t>);
+REGISTER_PERMUTATION_EVALUATION_BACKEND("CUDA", permutation_evaluation_cuda);
 
 } // namespace icicle
 
