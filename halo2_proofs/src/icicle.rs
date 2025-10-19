@@ -580,32 +580,34 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
         d
     };
     
-    let perm_data = PermutationData::new(
-        d_perm_prod_ptrs.as_ptr() as *const *const ScalarField,
-        fixed_cosets.as_ptr() as *const ScalarField,
-        advice_cosets.as_ptr() as *const ScalarField,
-        instance_cosets.as_ptr() as *const ScalarField,
-        d_perm_coset_ptrs.as_ptr() as *const *const ScalarField,
-        l0.as_ptr() as *const ScalarField,
-        l_last.as_ptr() as *const ScalarField,
-        l_active_row.as_ptr() as *const ScalarField,
-        d_column_types.as_ptr(),
-        d_column_indices.as_ptr(),
-        d_beta.as_ptr() as *const ScalarField,
-        d_gamma.as_ptr() as *const ScalarField,
-        d_y.as_ptr() as *const ScalarField,
-        d_delta_start.as_ptr() as *const ScalarField,
-        d_extended_omega.as_ptr() as *const ScalarField,
-        values.len() as u32,
-        permutation_products.len() as u32,
-        chunk_len as u32,
-        num_fixed as u32,
-        num_advice as u32,
-        num_instance as u32,
-        rot_scale as u32,
-        isize,
-        blinding_factors,
-    );
+    let perm_data = unsafe {
+        PermutationData::new(
+            d_perm_prod_ptrs.as_ptr() as *const *const ScalarField,
+            fixed_cosets.as_ptr() as *const ScalarField,
+            advice_cosets.as_ptr() as *const ScalarField,
+            instance_cosets.as_ptr() as *const ScalarField,
+            d_perm_coset_ptrs.as_ptr() as *const *const ScalarField,
+            l0.as_ptr() as *const ScalarField,
+            l_last.as_ptr() as *const ScalarField,
+            l_active_row.as_ptr() as *const ScalarField,
+            d_column_types.as_ptr(),
+            d_column_indices.as_ptr(),
+            d_beta.as_ptr() as *const ScalarField,
+            d_gamma.as_ptr() as *const ScalarField,
+            d_y.as_ptr() as *const ScalarField,
+            d_delta_start.as_ptr() as *const ScalarField,
+            d_extended_omega.as_ptr() as *const ScalarField,
+            values.len() as u32,
+            permutation_products.len() as u32,
+            chunk_len as u32,
+            num_fixed as u32,
+            num_advice as u32,
+            num_instance as u32,
+            rot_scale as u32,
+            isize,
+            blinding_factors,
+        )
+    };
     
     let mut config = PermutationConfig::default();
     config.stream_handle = stream.into();
