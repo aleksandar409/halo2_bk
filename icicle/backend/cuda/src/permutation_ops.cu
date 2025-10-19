@@ -329,7 +329,7 @@ namespace icicle {
     );
     
     if (err != cudaSuccess) {
-        return eIcicleError::API_ERROR;
+        return eIcicleError::UNKNOWN_ERROR;
     }
     
     if (!config->is_async && stream) {
