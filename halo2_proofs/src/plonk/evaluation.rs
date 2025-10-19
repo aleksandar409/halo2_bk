@@ -513,89 +513,173 @@ impl<C: CurveAffine> Evaluator<C> {
             }
             log::info!("evaluate_h advice and instance time 5 : {:?}", start.elapsed());
             let start = std::time::Instant::now();
-            // Permutations
+            // Permutations - GPU Accelerated
             {
                 let sets = &permutation.sets;
                 if !sets.is_empty() {
                     let blinding_factors = pk.vk.cs.blinding_factors();
-                    let last_rotation = Rotation(-((blinding_factors + 1) as i32));
                     let chunk_len = pk.vk.cs.degree() - 2;
                     let delta_start = beta * &C::Scalar::ZETA;
-
-                    let first_set = sets.first().unwrap();
-                    let last_set = sets.last().unwrap();
+                    let p = &pk.vk.cs.permutation;
+                    
+                    // Use GPU acceleration for larger domains
+                    let use_gpu = size > (1 << 16); // Threshold: 2^16
+                    
+                    if use_gpu {
+                        log::info!("Using GPU-accelerated permutation constraints");
+                        let mut stream = IcicleStream::create().unwrap();
+                        
+                        // Upload permutation products to GPU
+                        let d_perm_products: Vec<DeviceVec<ScalarField>> = sets
+                            .iter()
+                            .map(|set| device_vec_from_c_scalars(&set.permutation_product_coset, &stream))
+                            .collect();
+                        
+                        // Upload permutation cosets to GPU
+                        let d_perm_cosets: Vec<DeviceVec<ScalarField>> = pk.permutation.cosets
+                            .iter()
+                            .map(|coset| device_vec_from_c_scalars(coset, &stream))
+                            .collect();
+                        
+                        // Prepare column metadata
+                        let mut column_types = Vec::new();
+                        let mut column_indices = Vec::new();
+                        
+                        for columns_chunk in p.columns.chunks(chunk_len) {
+                            for &column in columns_chunk {
+                                match column.column_type() {
+                                    Any::Fixed => {
+                                        column_types.push(0i32);
+                                        column_indices.push(column.index() as i32);
+                                    }
+                                    Any::Advice(_) => {
+                                        column_types.push(1i32);
+                                        column_indices.push(column.index() as i32);
+                                    }
+                                    Any::Instance => {
+                                        column_types.push(2i32);
+                                        column_indices.push(column.index() as i32);
+                                    }
+                                }
+                            }
+                        }
+                        
+                        // Upload current values to GPU
+                        let mut d_values = device_vec_from_c_scalars(&values, &stream);
+                        
+                        // Call GPU kernel
+                        crate::icicle::evaluate_permutation_constraints_gpu::<C>(
+                            &d_perm_products,
+                            icicle_fixed,
+                            &icicle_advice,
+                            &icicle_instance,
+                            &d_perm_cosets,
+                            icicle_l0,
+                            icicle_l_last,
+                            icicle_l_active_row,
+                            &column_types,
+                            &column_indices,
+                            &beta,
+                            &gamma,
+                            &y,
+                            &delta_start,
+                            &extended_omega,
+                            &mut d_values,
+                            chunk_len,
+                            fixed.len(),
+                            advice.len(),
+                            instance.len(),
+                            rot_scale,
+                            isize,
+                            blinding_factors as i32,
+                            &stream,
+                        ).expect("GPU permutation evaluation failed");
+                        
+                        // Copy result back
+                        values = c_scalars_from_device_vec(&mut d_values, &stream);
+                        
+                        stream.synchronize().unwrap();
+                        stream.destroy().unwrap();
+                        
+                    } else {
+                        // CPU fallback for small domains
+                        log::info!("Using CPU permutation constraints (domain size: {})", size);
+                        let last_rotation = Rotation(-((blinding_factors + 1) as i32));
+                        let first_set = sets.first().unwrap();
+                        let last_set = sets.last().unwrap();
 
                     // Permutation constraints
-                    parallelize(&mut values, |values, start| {
-                        let mut beta_term = extended_omega.pow_vartime([start as u64, 0, 0, 0]);
-                        for (i, value) in values.iter_mut().enumerate() {
-                            let idx = start + i;
-                            let r_next = get_rotation_idx(idx, 1, rot_scale, isize);
-                            let r_last = get_rotation_idx(idx, last_rotation.0, rot_scale, isize);
+                        parallelize(&mut values, |values, start| {
+                            let mut beta_term = extended_omega.pow_vartime([start as u64, 0, 0, 0]);
+                            for (i, value) in values.iter_mut().enumerate() {
+                                let idx = start + i;
+                                let r_next = get_rotation_idx(idx, 1, rot_scale, isize);
+                                let r_last = get_rotation_idx(idx, last_rotation.0, rot_scale, isize);
 
                             // Enforce only for the first set.
                             // l_0(X) * (1 - z_0(X)) = 0
-                            *value = *value * y
-                                + ((one - first_set.permutation_product_coset[idx]) * l0[idx]);
+                                *value = *value * y
+                                    + ((one - first_set.permutation_product_coset[idx]) * l0[idx]);
                             // Enforce only for the last set.
                             // l_last(X) * (z_l(X)^2 - z_l(X)) = 0
-                            *value = *value * y
-                                + ((last_set.permutation_product_coset[idx]
-                                    * last_set.permutation_product_coset[idx]
-                                    - last_set.permutation_product_coset[idx])
-                                    * l_last[idx]);
+                                *value = *value * y
+                                    + ((last_set.permutation_product_coset[idx]
+                                        * last_set.permutation_product_coset[idx]
+                                        - last_set.permutation_product_coset[idx])
+                                        * l_last[idx]);
                             // Except for the first set, enforce.
                             // l_0(X) * (z_i(X) - z_{i-1}(\omega^(last) X)) = 0
-                            for (set_idx, set) in sets.iter().enumerate() {
-                                if set_idx != 0 {
-                                    *value = *value * y
-                                        + ((set.permutation_product_coset[idx]
-                                            - permutation.sets[set_idx - 1].permutation_product_coset
-                                                [r_last])
-                                            * l0[idx]);
+                                for (set_idx, set) in sets.iter().enumerate() {
+                                    if set_idx != 0 {
+                                        *value = *value * y
+                                            + ((set.permutation_product_coset[idx]
+                                                - permutation.sets[set_idx - 1].permutation_product_coset
+                                                    [r_last])
+                                                * l0[idx]);
+                                    }
                                 }
-                            }
                             // And for all the sets we enforce:
                             // (1 - (l_last(X) + l_blind(X))) * (
                             //   z_i(\omega X) \prod_j (p(X) + \beta s_j(X) + \gamma)
                             // - z_i(X) \prod_j (p(X) + \delta^j \beta X + \gamma)
                             // )
-                            let mut current_delta = delta_start * beta_term;
-                            for ((set, columns), cosets) in sets
-                                .iter()
-                                .zip(p.columns.chunks(chunk_len))
-                                .zip(pk.permutation.cosets.chunks(chunk_len))
-                            {
-                                let mut left = set.permutation_product_coset[r_next];
-                                for (values, permutation) in columns
+                                let mut current_delta = delta_start * beta_term;
+                                for ((set, columns), cosets) in sets
                                     .iter()
-                                    .map(|&column| match column.column_type() {
+                                    .zip(p.columns.chunks(chunk_len))
+                                    .zip(pk.permutation.cosets.chunks(chunk_len))
+                                {
+                                    let mut left = set.permutation_product_coset[r_next];
+                                    for (values, permutation) in columns
+                                        .iter()
+                                        .map(|&column| match column.column_type() {
+                                            Any::Advice(_) => &advice[column.index()],
+                                            Any::Fixed => &fixed[column.index()],
+                                            Any::Instance => &instance[column.index()],
+                                        })
+                                        .zip(cosets.iter())
+                                    {
+                                        left *= values[idx] + beta * permutation[idx] + gamma;
+                                    }
+
+                                    let mut right = set.permutation_product_coset[idx];
+                                    for values in columns.iter().map(|&column| match column.column_type() {
                                         Any::Advice(_) => &advice[column.index()],
                                         Any::Fixed => &fixed[column.index()],
                                         Any::Instance => &instance[column.index()],
-                                    })
-                                    .zip(cosets.iter())
-                                {
-                                    left *= values[idx] + beta * permutation[idx] + gamma;
-                                }
+                                    }) {
+                                        right *= values[idx] + current_delta + gamma;
+                                        current_delta *= &C::Scalar::DELTA;
+                                    }
 
-                                let mut right = set.permutation_product_coset[idx];
-                                for values in columns.iter().map(|&column| match column.column_type() {
-                                    Any::Advice(_) => &advice[column.index()],
-                                    Any::Fixed => &fixed[column.index()],
-                                    Any::Instance => &instance[column.index()],
-                                }) {
-                                    right *= values[idx] + current_delta + gamma;
-                                    current_delta *= &C::Scalar::DELTA;
+                                    *value = *value * y + ((left - right) * l_active_row[idx]);
                                 }
-
-                                *value = *value * y + ((left - right) * l_active_row[idx]);
+                                beta_term *= &extended_omega;
                             }
-                            beta_term *= &extended_omega;
-                        }
-                    });
+                        });
+                    }
                 }
-            }
+	    }
             log::info!("evaluate_h advice and instance time 6 : {:?}", start.elapsed());
             let start = std::time::Instant::now();
 

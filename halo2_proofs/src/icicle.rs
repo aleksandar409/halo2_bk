@@ -500,3 +500,123 @@ pub fn inplace_scalar_sub(device_vec: &mut DeviceSlice<ScalarField>, scalar: &De
     };
     scalar_sub(scalar, d_copy, device_vec, &cfg).unwrap();
 }
+
+/// GPU-accelerated permutation constraint evaluation
+pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
+    permutation_products: &[DeviceVec<ScalarField>],
+    fixed_cosets: &DeviceVec<ScalarField>,
+    advice_cosets: &DeviceVec<ScalarField>,
+    instance_cosets: &DeviceVec<ScalarField>,
+    perm_cosets: &[DeviceVec<ScalarField>],
+    l0: &DeviceVec<ScalarField>,
+    l_last: &DeviceVec<ScalarField>,
+    l_active_row: &DeviceVec<ScalarField>,
+    column_types: &[i32],
+    column_indices: &[i32],
+    beta: &C::Scalar,
+    gamma: &C::Scalar,
+    y: &C::Scalar,
+    delta_start: &C::Scalar,
+    extended_omega: &C::Scalar,
+    values: &mut DeviceVec<ScalarField>,
+    chunk_len: usize,
+    num_fixed: usize,
+    num_advice: usize,
+    num_instance: usize,
+    rot_scale: i32,
+    isize: i32,
+    blinding_factors: i32,
+    stream: &IcicleStream,
+) -> Result<(), String> {
+    use icicle_core::permutation::{permutation_evaluation, PermutationConfig};
+    use icicle_runtime::memory::HostSlice;
+    
+    // Upload scalar challenges
+    let d_beta = device_vec_from_c_scalars(&[*beta], stream);
+    let d_gamma = device_vec_from_c_scalars(&[*gamma], stream);
+    let d_y = device_vec_from_c_scalars(&[*y], stream);
+    let d_delta_start = device_vec_from_c_scalars(&[*delta_start], stream);
+    let d_extended_omega = device_vec_from_c_scalars(&[*extended_omega], stream);
+    
+    // Upload column metadata
+    let d_column_types = {
+        let mut d = DeviceVec::device_malloc(column_types.len()).unwrap();
+        let h_slice = HostSlice::from_slice(column_types);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    
+    let d_column_indices = {
+        let mut d = DeviceVec::device_malloc(column_indices.len()).unwrap();
+        let h_slice = HostSlice::from_slice(column_indices);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    
+    // Create array of device pointers for permutation products
+    let perm_prod_ptrs: Vec<*const std::ffi::c_void> = permutation_products
+        .iter()
+        .map(|v| v.as_ptr() as *const std::ffi::c_void)
+        .collect();
+    
+    let d_perm_prod_ptrs = {
+        let mut d = DeviceVec::device_malloc(perm_prod_ptrs.len()).unwrap();
+        let h_slice = HostSlice::from_slice(&perm_prod_ptrs);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    
+    // Create array of device pointers for perm cosets
+    let perm_coset_ptrs: Vec<*const std::ffi::c_void> = perm_cosets
+        .iter()
+        .map(|v| v.as_ptr() as *const std::ffi::c_void)
+        .collect();
+    
+    let d_perm_coset_ptrs = {
+        let mut d = DeviceVec::device_malloc(perm_coset_ptrs.len()).unwrap();
+        let h_slice = HostSlice::from_slice(&perm_coset_ptrs);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    
+    let mut config = PermutationConfig::default();
+    config.stream = stream.into();
+    config.is_async = true;
+    config.is_data_on_device = true;
+    
+    unsafe {
+        let result = permutation_evaluation(
+            d_perm_prod_ptrs.as_ptr() as *const *const std::ffi::c_void,
+            fixed_cosets.as_ptr() as *const std::ffi::c_void,
+            advice_cosets.as_ptr() as *const std::ffi::c_void,
+            instance_cosets.as_ptr() as *const std::ffi::c_void,
+            d_perm_coset_ptrs.as_ptr() as *const *const std::ffi::c_void,
+            l0.as_ptr() as *const std::ffi::c_void,
+            l_last.as_ptr() as *const std::ffi::c_void,
+            l_active_row.as_ptr() as *const std::ffi::c_void,
+            d_column_types.as_ptr(),
+            d_column_indices.as_ptr(),
+            d_beta.as_ptr() as *const std::ffi::c_void,
+            d_gamma.as_ptr() as *const std::ffi::c_void,
+            d_y.as_ptr() as *const std::ffi::c_void,
+            d_delta_start.as_ptr() as *const std::ffi::c_void,
+            d_extended_omega.as_ptr() as *const std::ffi::c_void,
+            values.as_mut_ptr() as *mut std::ffi::c_void,
+            values.len() as u32,
+            permutation_products.len() as u32,
+            chunk_len as u32,
+            num_fixed as u32,
+            num_advice as u32,
+            num_instance as u32,
+            rot_scale as u32,
+            isize,
+            blinding_factors,
+            &config as *const PermutationConfig,
+        );
+        
+        match result {
+            icicle_runtime::errors::eIcicleError::SUCCESS => Ok(()),
+            e => Err(format!("Permutation evaluation failed: {:?}", e)),
+        }
+    }
+}
