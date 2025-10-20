@@ -2,6 +2,9 @@
 
 #include <cstdint>
 #include "icicle/runtime.h"
+#include "icicle/fields/field_config.h"
+
+using namespace field_config;
 
 namespace icicle {
 
@@ -48,12 +51,10 @@ namespace icicle {
   /**
    * Evaluate an expression on regular domain
    */
-  template <typename T>
   eIcicleError expression_evaluation(
-    const Device& device,
-    const ExpressionEvalData<T>& eval_data,
+    const ExpressionEvalData<scalar_t>& eval_data,
     const ExpressionEvalConfig& config,
-    T* results);
+    scalar_t* results);
 
 } // namespace icicle
 

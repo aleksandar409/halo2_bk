@@ -2,32 +2,26 @@
 
 #include <functional>
 #include "icicle/expression_eval.h"
+#include "icicle/fields/field_config.h"
+using namespace field_config;
 
 namespace icicle {
 
-  /**
-   * Backend implementation function type for expression evaluation
-   */
-  template <typename T>
   using expressionEvaluationImpl = std::function<eIcicleError(
-      const Device& device,
-      const ExpressionEvalData<T>& eval_data,
-      const ExpressionEvalConfig& config,
-      T* results)>;
+    const Device& device,
+    const ExpressionEvalData<scalar_t>& eval_data,
+    const ExpressionEvalConfig& config,
+    scalar_t* results)>;
 
-  /**
-   * Register a backend implementation for expression evaluation
-   */
-  template <typename T>
-  void register_expression_evaluation_backend(const std::string& device_type, expressionEvaluationImpl<T> impl);
+  void register_expression_evaluation(const std::string& deviceType, expressionEvaluationImpl impl);
 
-  #define REGISTER_EXPRESSION_EVALUATION_BACKEND(DEVICE_TYPE, FUNC) \
-    namespace { \
-      static bool UNIQUE_NAME(reg_expression_eval) = []() -> bool { \
-        register_expression_evaluation_backend<scalar_t>(DEVICE_TYPE, FUNC); \
-        return true; \
-      }(); \
-    }
+#define REGISTER_EXPRESSION_EVALUATION_BACKEND(DEVICE_TYPE, FUNC)                                     \
+  namespace {                                                                                          \
+    static bool UNIQUE(_reg_expression_evaluation) = []() -> bool {                                   \
+      register_expression_evaluation(DEVICE_TYPE, FUNC);                                              \
+      return true;                                                                                     \
+    }();                                                                                               \
+  }
 
 } // namespace icicle
 
