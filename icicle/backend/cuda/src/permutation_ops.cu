@@ -141,6 +141,14 @@ __global__ void permutation_constraint_kernel(
     // This matches CPU: let mut current_delta = delta_start * beta_term;
     S current_delta = delta_start_val * beta_term;
     
+    // Debug: Log the multiplication components
+    if (idx == 0) {
+        printf("[CUDA DEBUG] delta_start_val[0]=%u, beta_term[0]=%u, current_delta[0]=%u\n", 
+               ((unsigned int*)&delta_start_val)[0], 
+               ((unsigned int*)&beta_term)[0], 
+               ((unsigned int*)&current_delta)[0]);
+    }
+    
     for (int set_idx = 0; set_idx < num_sets; set_idx++) {
         const S* z_coset = permutation_products_ptr[set_idx];
         

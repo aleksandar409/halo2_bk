@@ -528,6 +528,12 @@ impl<C: CurveAffine> Evaluator<C> {
                     log::info!("delta_start[0]={}", 
                                u32::from_le_bytes([delta_start_bytes[0], delta_start_bytes[1], delta_start_bytes[2], delta_start_bytes[3]]));
                     
+                    // Debug: Log DELTA value
+                    let delta_repr = C::Scalar::DELTA.to_repr();
+                    let delta_bytes = delta_repr.as_ref();
+                    log::info!("DELTA[0]={}", 
+                               u32::from_le_bytes([delta_bytes[0], delta_bytes[1], delta_bytes[2], delta_bytes[3]]));
+                    
                     // Use GPU acceleration for larger domains
                     let use_gpu = std::env::var("USE_GPU").is_ok();
                     // let use_gpu = size > (1 << 16); // Threshold: 2^16
