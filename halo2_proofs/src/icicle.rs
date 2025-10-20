@@ -618,6 +618,7 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
             values.len() as u32,
             permutation_products.len() as u32,
             chunk_len as u32,
+            perm_cosets.len() as u32,  // Total number of perm cosets
             num_fixed as u32,
             num_advice as u32,
             num_instance as u32,

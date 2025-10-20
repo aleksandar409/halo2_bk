@@ -77,6 +77,7 @@ __global__ void permutation_constraint_kernel(
     uint32_t extended_len,
     uint32_t num_sets,
     uint32_t chunk_len,
+    uint32_t num_perm_cosets,
     uint32_t num_fixed,
     uint32_t num_advice,
     uint32_t num_instance,
@@ -144,6 +145,7 @@ __global__ void permutation_constraint_kernel(
         S left = z_coset[r_next];
         for (int col = 0; col < chunk_len; col++) {
             int col_global = set_idx * chunk_len + col;
+            // Check BOTH column bounds AND perm_cosets bounds
             if (col_global >= num_fixed + num_advice + num_instance) break;
             
             S p_val = get_column_value<S>(
@@ -154,7 +156,11 @@ __global__ void permutation_constraint_kernel(
                 extended_len
             );
             
-            S s_val = perm_cosets_ptr[set_idx * chunk_len + col][idx];
+            // Access permutation coset - note: indexed sequentially, not by set
+            int perm_idx = set_idx * chunk_len + col;
+            if (perm_idx >= num_perm_cosets) break;  // Bounds check!
+            
+            S s_val = perm_cosets_ptr[perm_idx][idx];
             S term = p_val + beta_val * s_val + gamma_val;
             left = left * term;
         }
@@ -208,6 +214,7 @@ cudaError_t permutation_evaluation_cuda(
     uint32_t extended_len,
     uint32_t num_sets,
     uint32_t chunk_len,
+    uint32_t num_perm_cosets,
     uint32_t num_fixed,
     uint32_t num_advice,
     uint32_t num_instance,
@@ -220,6 +227,7 @@ cudaError_t permutation_evaluation_cuda(
     const int num_blocks = (extended_len + block_size - 1) / block_size;
     
     printf("[CUDA KERNEL] Launching with %d blocks, %d threads, stream=%p\n", num_blocks, block_size, stream);
+    printf("[CUDA KERNEL] num_perm_cosets=%u (bounds check enabled)\n", num_perm_cosets);
     
     permutation_constraint_kernel<S><<<num_blocks, block_size, 0, stream>>>(
         d_permutation_products,
@@ -241,6 +249,7 @@ cudaError_t permutation_evaluation_cuda(
         extended_len,
         num_sets,
         chunk_len,
+        num_perm_cosets,
         num_fixed,
         num_advice,
         num_instance,
@@ -264,7 +273,7 @@ template cudaError_t permutation_evaluation_cuda<scalar_t>(
     const scalar_t*, const scalar_t*, const scalar_t*,
     const scalar_t*, const scalar_t*,
     scalar_t*,
-    uint32_t, uint32_t, uint32_t,
+    uint32_t, uint32_t, uint32_t, uint32_t,
     uint32_t, uint32_t, uint32_t,
     uint32_t, int32_t, int32_t,
     cudaStream_t
@@ -313,6 +322,7 @@ namespace icicle {
         perm_data.extended_len,
         perm_data.num_sets,
         perm_data.chunk_len,
+        perm_data.num_perm_cosets,
         perm_data.num_fixed,
         perm_data.num_advice,
         perm_data.num_instance,
