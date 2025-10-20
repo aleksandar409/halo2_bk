@@ -1131,22 +1131,15 @@ impl<C: CurveAffine> Evaluator<C> {
                 }
             }
             log::info!("evaluate_h advice and instance time 8 : {:?}", start.elapsed());
-            
-            // CRITICAL: Explicitly drop DeviceVec objects created in this iteration
-            // before moving to next iteration or ending function
-            drop(icicle_advice);
-            drop(icicle_instance);
-            drop(icicle_challenges);
-            drop(icicle_beta);
-            drop(icicle_gamma);
-            drop(icicle_theta);
-            drop(icicle_y);
         }
         
-        // Synchronize and manually destroy master stream before function ends
-        // This ensures clean device context state
+        // Synchronize to ensure all GPU operations complete
         master_stream.synchronize().unwrap();
-        master_stream.destroy().unwrap();
+        
+        // WORKAROUND: Leak the master_stream to prevent it from being destroyed
+        // This prevents "invalid active device" errors but leaks the stream handle
+        // TODO: Find proper fix for stream/DeviceVec lifetime issue
+        std::mem::forget(master_stream);
         
         values
     }
