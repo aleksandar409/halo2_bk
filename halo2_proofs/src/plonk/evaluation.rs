@@ -1333,6 +1333,8 @@ pub fn evaluate<F: Field, B: Basis>(
     instance: &[Polynomial<F, B>],
     challenges: &[F],
 ) -> Vec<F> {
+    log::info!("------------ evaluate START ------------ size={}, rot_scale={}, expression={:?}", 
+               size, rot_scale, expression);
     let start = std::time::Instant::now();
     let mut values = vec![F::ZERO; size];
     let isize = size as i32;
