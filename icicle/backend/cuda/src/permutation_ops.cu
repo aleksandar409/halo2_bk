@@ -219,6 +219,8 @@ cudaError_t permutation_evaluation_cuda(
     const int block_size = 256;
     const int num_blocks = (extended_len + block_size - 1) / block_size;
     
+    printf("[CUDA KERNEL] Launching with %d blocks, %d threads, stream=%p\n", num_blocks, block_size, stream);
+    
     permutation_constraint_kernel<S><<<num_blocks, block_size, 0, stream>>>(
         d_permutation_products,
         d_fixed_cosets,
@@ -247,7 +249,10 @@ cudaError_t permutation_evaluation_cuda(
         blinding_factors
     );
     
-    return cudaGetLastError();
+    cudaError_t err = cudaGetLastError();
+    printf("[CUDA KERNEL] Launch error check: %s\n", cudaGetErrorString(err));
+    
+    return err;
 }
 
 template cudaError_t permutation_evaluation_cuda<scalar_t>(
@@ -278,9 +283,15 @@ namespace icicle {
     const PermutationConfig& config,
     S* results)
   {
+    printf("[CUDA PERM] Entry: is_async=%d, stream=%p\n", config.is_async, config.stream);
+    
     cudaStream_t stream = config.stream 
         ? static_cast<cudaStream_t>(config.stream) 
         : nullptr;
+    
+    printf("[CUDA PERM] Converted stream: %p\n", stream);
+    printf("[CUDA PERM] About to launch kernel: extended_len=%u, num_sets=%u\n", 
+           perm_data.extended_len, perm_data.num_sets);
     
     cudaError_t err = permutation::permutation_evaluation_cuda<S>(
         reinterpret_cast<const S* const*>(perm_data.permutation_products),
@@ -311,19 +322,39 @@ namespace icicle {
         stream
     );
     
+    printf("[CUDA PERM] Kernel launched, error: %s\n", cudaGetErrorString(err));
+    
     if (err != cudaSuccess) {
+        printf("[CUDA PERM] ERROR: Kernel launch failed: %s\n", cudaGetErrorString(err));
         return eIcicleError::UNKNOWN_ERROR;
     }
     
     // Synchronize if not async - IMPORTANT: default stream (nullptr) still needs sync!
+    printf("[CUDA PERM] About to sync: is_async=%d, stream=%p\n", config.is_async, stream);
+    
     if (!config.is_async) {
         if (stream) {
-            cudaStreamSynchronize(stream);
+            printf("[CUDA PERM] Calling cudaStreamSynchronize on stream %p\n", stream);
+            cudaError_t sync_err = cudaStreamSynchronize(stream);
+            printf("[CUDA PERM] cudaStreamSynchronize result: %s\n", cudaGetErrorString(sync_err));
+            if (sync_err != cudaSuccess) {
+                printf("[CUDA PERM] ERROR: Stream sync failed: %s\n", cudaGetErrorString(sync_err));
+                return eIcicleError::UNKNOWN_ERROR;
+            }
         } else {
-            // Default stream: synchronize device
-            cudaDeviceSynchronize();
+            printf("[CUDA PERM] Calling cudaDeviceSynchronize (null stream)\n");
+            cudaError_t sync_err = cudaDeviceSynchronize();
+            printf("[CUDA PERM] cudaDeviceSynchronize result: %s\n", cudaGetErrorString(sync_err));
+            if (sync_err != cudaSuccess) {
+                printf("[CUDA PERM] ERROR: Device sync failed: %s\n", cudaGetErrorString(sync_err));
+                return eIcicleError::UNKNOWN_ERROR;
+            }
         }
+    } else {
+        printf("[CUDA PERM] Skipping sync (async mode)\n");
     }
+    
+    printf("[CUDA PERM] Exiting successfully\n");
     
     return eIcicleError::SUCCESS;
   }
