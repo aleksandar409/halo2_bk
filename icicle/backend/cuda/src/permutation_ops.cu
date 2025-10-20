@@ -142,20 +142,11 @@ __global__ void permutation_constraint_kernel(
     // This matches CPU: let mut current_delta = delta_start * beta_term;
     S current_delta = delta_start_val * beta_term;
     
-    // Debug: Log the multiplication components
-    if (idx == 0) {
-        printf("[CUDA DEBUG] delta_start_val[0]=%u, beta_term[0]=%u, current_delta[0]=%u\n", 
-               ((unsigned int*)&delta_start_val)[0], 
-               ((unsigned int*)&beta_term)[0], 
-               ((unsigned int*)&current_delta)[0]);
-    }
-    
     for (int set_idx = 0; set_idx < num_sets; set_idx++) {
         const S* z_coset = permutation_products_ptr[set_idx];
         
         // Left side
         S left = z_coset[r_next];
-        int col_count_left = 0;
         for (int col = 0; col < chunk_len; col++) {
             int col_global = set_idx * chunk_len + col;
             // Check BOTH column bounds AND perm_cosets bounds
@@ -176,12 +167,10 @@ __global__ void permutation_constraint_kernel(
             S s_val = perm_cosets_ptr[perm_idx][idx];
             S term = p_val + beta_val * s_val + gamma_val;
             left = left * term;
-            col_count_left++;
         }
         
         // Right side: uses current_delta which accumulates across sets
         S right = z_coset[idx];
-        int col_count_right = 0;
         for (int col = 0; col < chunk_len; col++) {
             int col_global = set_idx * chunk_len + col;
             // CRITICAL: Must have SAME bounds checks as left loop to match CPU .zip() behavior
@@ -204,18 +193,9 @@ __global__ void permutation_constraint_kernel(
             // IMPORTANT: Accumulate current_delta across ALL columns in ALL sets
             // This matches CPU: current_delta *= &C::Scalar::DELTA;
             current_delta = current_delta * delta_const_val;
-            col_count_right++;
         }
         
         S constraint = (left - right) * l_active_row[idx];
-        
-        if (idx == 0 && set_idx == 0) {
-            printf("[CUDA DEBUG] idx=0, set=0, left_iters=%d, right_iters=%d\n", col_count_left, col_count_right);
-            printf("[CUDA DEBUG] left[0]=%u, right[0]=%u, constraint[0]=%u\n",
-                   ((unsigned int*)&left)[0], ((unsigned int*)&right)[0], 
-                   ((unsigned int*)&constraint)[0]);
-        }
-        
         result = result * y_val + constraint;
     }
     

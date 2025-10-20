@@ -373,10 +373,8 @@ impl<C: CurveAffine> Evaluator<C> {
             let start = std::time::Instant::now();
             let (instance, advice) = join(
                 || {
-                    let start = std::time::Instant::now();
                     // OPTIMIZATION: Create one stream per parallel thread instead of per polynomial
                     let mut stream = IcicleStream::create().unwrap();
-                    log::info!("evaluate_h create instance stream time 1 : {:?}", start.elapsed());
                     let instance: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = instance
                         .par_iter()
                         .map(|poly| {
@@ -384,17 +382,13 @@ impl<C: CurveAffine> Evaluator<C> {
                         })
                         .collect();
                     
-                    let start = std::time::Instant::now();
                     stream.synchronize().unwrap();
                     stream.destroy().unwrap();
-                    log::info!("evaluate_h destroy instance stream time 2 : {:?}", start.elapsed());
                     instance
                 },
                 || {
-                    let start = std::time::Instant::now();
                     // OPTIMIZATION: Create one stream per parallel thread instead of per polynomial
                     let mut stream = IcicleStream::create().unwrap();
-                    log::info!("evaluate_h create advice stream time 3 : {:?}", start.elapsed());
                     let advice: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = advice
                         .par_iter()
                         .map(|poly| {
@@ -402,10 +396,8 @@ impl<C: CurveAffine> Evaluator<C> {
                         })
                         .collect();
                     
-                    let start = std::time::Instant::now();
                     stream.synchronize().unwrap();
                     stream.destroy().unwrap();
-                    log::info!("evaluate_h destroy advice stream time 4 : {:?}", start.elapsed());
                     advice
                 },
             );
@@ -495,7 +487,7 @@ impl<C: CurveAffine> Evaluator<C> {
                 cfg.is_previous_value_on_device = true;
                 cfg.is_result_on_device = true;
 
-                let start = std::time::Instant::now();
+                // let start = std::time::Instant::now();
                 
                 gate_evaluation(
                     &gate_data,
@@ -505,7 +497,7 @@ impl<C: CurveAffine> Evaluator<C> {
                     &cfg,
                 )
                 .unwrap();
-                log::info!("evaluate_h gate evaluation time 1 : {:?}", start.elapsed());
+                // log::info!("evaluate_h gate evaluation time 1 : {:?}", start.elapsed());
     
                 let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_result, &IcicleStream::default());
     
@@ -522,29 +514,11 @@ impl<C: CurveAffine> Evaluator<C> {
                     let delta_start = beta * &C::Scalar::ZETA;
                     let p = &pk.vk.cs.permutation;
                     
-                    // Debug: Log delta_start value
-                    let delta_start_repr = delta_start.to_repr();
-                    let delta_start_bytes = delta_start_repr.as_ref();
-                    log::info!("delta_start[0]={}", 
-                               u32::from_le_bytes([delta_start_bytes[0], delta_start_bytes[1], delta_start_bytes[2], delta_start_bytes[3]]));
-                    
-                    // Debug: Log DELTA value
-                    let delta_repr = C::Scalar::DELTA.to_repr();
-                    let delta_bytes = delta_repr.as_ref();
-                    log::info!("DELTA[0]={}", 
-                               u32::from_le_bytes([delta_bytes[0], delta_bytes[1], delta_bytes[2], delta_bytes[3]]));
-                    
                     // Use GPU acceleration for larger domains
                     let use_gpu = std::env::var("USE_GPU").is_ok();
                     // let use_gpu = size > (1 << 16); // Threshold: 2^16
                     
-                    // For debugging: always run both CPU and GPU to compare values
-                    let debug_compare = std::env::var("DEBUG_COMPARE").is_ok();
-                    
                     if use_gpu {
-                        log::info!("Using GPU-accelerated permutation constraints");
-                        log::info!("GPU: num_sets={}, chunk_len={}, total_columns={}, total_perm_cosets={}", 
-                                   sets.len(), chunk_len, p.columns.len(), pk.permutation.cosets.len());
                         let mut stream = IcicleStream::create().unwrap();
                         
                         // Upload permutation products to GPU
@@ -563,30 +537,15 @@ impl<C: CurveAffine> Evaluator<C> {
                         let mut column_types = Vec::new();
                         let mut column_indices = Vec::new();
                         
-                        for (set_idx, columns_chunk) in p.columns.chunks(chunk_len).enumerate() {
-                            for (col_idx, &column) in columns_chunk.iter().enumerate() {
-                                let col_type_str = match column.column_type() {
-                                    Any::Fixed => { column_types.push(0i32); "Fixed" }
-                                    Any::Advice(_) => { column_types.push(1i32); "Advice" }
-                                    Any::Instance => { column_types.push(2i32); "Instance" }
+                        for columns_chunk in p.columns.chunks(chunk_len) {
+                            for &column in columns_chunk {
+                                match column.column_type() {
+                                    Any::Fixed => column_types.push(0i32),
+                                    Any::Advice(_) => column_types.push(1i32),
+                                    Any::Instance => column_types.push(2i32),
                                 };
                                 column_indices.push(column.index() as i32);
-                                
-                                if set_idx == 0 {
-                                    log::info!("GPU: set[0], col[{}] = {}[{}]", 
-                                               col_idx, col_type_str, column.index());
-                                }
                             }
-                        }
-                        
-                        log::info!("GPU: column_types.len={}, column_indices.len={}", 
-                                   column_types.len(), column_indices.len());
-                        
-                        // Debug: Log chunk sizes for each set
-                        for (set_idx, columns_chunk) in p.columns.chunks(chunk_len).enumerate() {
-                            let coset_chunk_len = pk.permutation.cosets.chunks(chunk_len).nth(set_idx).map(|c| c.len()).unwrap_or(0);
-                            log::info!("GPU: set[{}] has {} columns, {} perm_cosets", 
-                                       set_idx, columns_chunk.len(), coset_chunk_len);
                         }
                         
                         // Upload current values to GPU
@@ -628,150 +587,8 @@ impl<C: CurveAffine> Evaluator<C> {
                         stream.synchronize().unwrap();
                         stream.destroy().unwrap();
                         
-                        // For debugging: also run CPU version to compare values
-                        if debug_compare {
-                            log::info!("=== DEBUG: Running CPU version for comparison ===");
-                            
-                            // Store GPU result
-                            let gpu_result = values.clone();
-                            
-                            // Run CPU version
-                            let last_rotation = Rotation(-((blinding_factors + 1) as i32));
-                    let first_set = sets.first().unwrap();
-                    let last_set = sets.last().unwrap();
-
-                    // Permutation constraints
-                    parallelize(&mut values, |values, start| {
-                        let mut beta_term = extended_omega.pow_vartime([start as u64, 0, 0, 0]);
-                        for (i, value) in values.iter_mut().enumerate() {
-                            let idx = start + i;
-                            let r_next = get_rotation_idx(idx, 1, rot_scale, isize);
-                            let r_last = get_rotation_idx(idx, last_rotation.0, rot_scale, isize);
-
-                            // Enforce only for the first set.
-                            // l_0(X) * (1 - z_0(X)) = 0
-                            *value = *value * y
-                                + ((one - first_set.permutation_product_coset[idx]) * l0[idx]);
-                            // Enforce only for the last set.
-                            // l_last(X) * (z_l(X)^2 - z_l(X)) = 0
-                            *value = *value * y
-                                + ((last_set.permutation_product_coset[idx]
-                                    * last_set.permutation_product_coset[idx]
-                                    - last_set.permutation_product_coset[idx])
-                                    * l_last[idx]);
-                            // Except for the first set, enforce.
-                            // l_0(X) * (z_i(X) - z_{i-1}(\omega^(last) X)) = 0
-                            for (set_idx, set) in sets.iter().enumerate() {
-                                if set_idx != 0 {
-                                    *value = *value * y
-                                        + ((set.permutation_product_coset[idx]
-                                            - permutation.sets[set_idx - 1].permutation_product_coset
-                                                [r_last])
-                                            * l0[idx]);
-                                }
-                            }
-                            // And for all the sets we enforce:
-                            // (1 - (l_last(X) + l_blind(X))) * (
-                            //   z_i(\omega X) \prod_j (p(X) + \beta s_j(X) + \gamma)
-                            // - z_i(X) \prod_j (p(X) + \delta^j \beta X + \gamma)
-                            // )
-                            let mut current_delta = delta_start * beta_term;
-                                
-                                // Debug: Log intermediate values for idx=0
-                                if idx == 0 {
-                                    let beta_term_repr = beta_term.to_repr();
-                                    let current_delta_repr = current_delta.to_repr();
-                                    let beta_term_bytes = beta_term_repr.as_ref();
-                                    let current_delta_bytes = current_delta_repr.as_ref();
-                                    log::info!("CPU: idx=0, beta_term[0]={}, current_delta[0]={}", 
-                                               u32::from_le_bytes([beta_term_bytes[0], beta_term_bytes[1], beta_term_bytes[2], beta_term_bytes[3]]),
-                                               u32::from_le_bytes([current_delta_bytes[0], current_delta_bytes[1], current_delta_bytes[2], current_delta_bytes[3]]));
-                                }
-                                
-                                    for (set_idx_loop, ((set, columns), cosets)) in sets
-                                .iter()
-                                .zip(p.columns.chunks(chunk_len))
-                                .zip(pk.permutation.cosets.chunks(chunk_len))
-                                        .enumerate()
-                            {
-                                let mut left = set.permutation_product_coset[r_next];
-                                        let mut col_count_left = 0;
-                                for (values, permutation) in columns
-                                    .iter()
-                                    .map(|&column| match column.column_type() {
-                                        Any::Advice(_) => &advice[column.index()],
-                                        Any::Fixed => &fixed[column.index()],
-                                        Any::Instance => &instance[column.index()],
-                                    })
-                                    .zip(cosets.iter())
-                                {
-                                    left *= values[idx] + beta * permutation[idx] + gamma;
-                                            col_count_left += 1;
-                                }
-
-                                let mut right = set.permutation_product_coset[idx];
-                                        let mut col_count_right = 0;
-                                for values in columns.iter().map(|&column| match column.column_type() {
-                                    Any::Advice(_) => &advice[column.index()],
-                                    Any::Fixed => &fixed[column.index()],
-                                    Any::Instance => &instance[column.index()],
-                                }) {
-                                    right *= values[idx] + current_delta + gamma;
-                                    current_delta *= &C::Scalar::DELTA;
-                                            col_count_right += 1;
-                                        }
-                                        
-                                let constraint = (left - right) * l_active_row[idx];
-                                        
-                                        if idx == 0 && set_idx_loop == 0 {
-                                            log::info!("CPU: set={}, columns.len={}, cosets.len={}, left_iters={}, right_iters={}", 
-                                                       set_idx_loop, columns.len(), cosets.len(), col_count_left, col_count_right);
-                                            let left_repr = left.to_repr();
-                                            let right_repr = right.to_repr();
-                                            let constraint_repr = constraint.to_repr();
-                                            let left_bytes = left_repr.as_ref();
-                                            let right_bytes = right_repr.as_ref();
-                                            let constraint_bytes = constraint_repr.as_ref();
-                                            log::info!("CPU: left[0]={}, right[0]={}, constraint[0]={}",
-                                                       u32::from_le_bytes([left_bytes[0], left_bytes[1], left_bytes[2], left_bytes[3]]),
-                                                       u32::from_le_bytes([right_bytes[0], right_bytes[1], right_bytes[2], right_bytes[3]]),
-                                                       u32::from_le_bytes([constraint_bytes[0], constraint_bytes[1], constraint_bytes[2], constraint_bytes[3]]));
-                                }
-
-                                *value = *value * y + constraint;
-                            }
-                            beta_term *= &extended_omega;
-                        }
-                    });
-                            
-                            log::info!("=== DEBUG: CPU vs GPU comparison complete ===");
-                        }
-                        
                     } else {
                         // CPU fallback for small domains
-                        log::info!("Using CPU permutation constraints (domain size: {})", size);
-                        log::info!("CPU: num_sets={}, chunk_len={}, total_columns={}, total_perm_cosets={}", 
-                                   sets.len(), chunk_len, p.columns.len(), pk.permutation.cosets.len());
-                        
-                        // Debug: Log chunk sizes for each set
-                        for (set_idx, columns_chunk) in p.columns.chunks(chunk_len).enumerate() {
-                            let coset_chunk_len = pk.permutation.cosets.chunks(chunk_len).nth(set_idx).map(|c| c.len()).unwrap_or(0);
-                            log::info!("CPU: set[{}] has {} columns, {} perm_cosets", 
-                                       set_idx, columns_chunk.len(), coset_chunk_len);
-                            
-                            if set_idx == 0 {
-                                for (col_idx, &column) in columns_chunk.iter().enumerate() {
-                                    let col_type_str = match column.column_type() {
-                                        Any::Fixed => "Fixed",
-                                        Any::Advice(_) => "Advice",
-                                        Any::Instance => "Instance",
-                                    };
-                                    log::info!("CPU: set[0], col[{}] = {}[{}]", 
-                                               col_idx, col_type_str, column.index());
-                                }
-                            }
-                        }
-                        
                         let last_rotation = Rotation(-((blinding_factors + 1) as i32));
                         let first_set = sets.first().unwrap();
                         let last_set = sets.last().unwrap();
@@ -812,17 +629,6 @@ impl<C: CurveAffine> Evaluator<C> {
                                 // - z_i(X) \prod_j (p(X) + \delta^j \beta X + \gamma)
                                 // )
                                 let mut current_delta = delta_start * beta_term;
-                                
-                                // Debug: Log intermediate values for idx=0
-                                if idx == 0 {
-                                    let beta_term_repr = beta_term.to_repr();
-                                    let current_delta_repr = current_delta.to_repr();
-                                    let beta_term_bytes = beta_term_repr.as_ref();
-                                    let current_delta_bytes = current_delta_repr.as_ref();
-                                    log::info!("CPU: idx=0, beta_term[0]={}, current_delta[0]={}", 
-                                            u32::from_le_bytes([beta_term_bytes[0], beta_term_bytes[1], beta_term_bytes[2], beta_term_bytes[3]]),
-                                            u32::from_le_bytes([current_delta_bytes[0], current_delta_bytes[1], current_delta_bytes[2], current_delta_bytes[3]]));
-                                }
                             
                                 for (set_idx_loop, ((set, columns), cosets)) in sets
                                 .iter()
@@ -831,7 +637,6 @@ impl<C: CurveAffine> Evaluator<C> {
                                     .enumerate()
                                 {
                                     let mut left = set.permutation_product_coset[r_next];
-                                    let mut col_count_left = 0;
                                     for (values, permutation) in columns
                                         .iter()
                                         .map(|&column| match column.column_type() {
@@ -842,11 +647,9 @@ impl<C: CurveAffine> Evaluator<C> {
                                         .zip(cosets.iter())
                                     {
                                         left *= values[idx] + beta * permutation[idx] + gamma;
-                                        col_count_left += 1;
                                     }
 
                                     let mut right = set.permutation_product_coset[idx];
-                                    let mut col_count_right = 0;
                                     for values in columns.iter().map(|&column| match column.column_type() {
                                         Any::Advice(_) => &advice[column.index()],
                                         Any::Fixed => &fixed[column.index()],
@@ -854,12 +657,6 @@ impl<C: CurveAffine> Evaluator<C> {
                                     }) {
                                         right *= values[idx] + current_delta + gamma;
                                         current_delta *= &C::Scalar::DELTA;
-                                        col_count_right += 1;
-                                    }
-                                    
-                                    if idx == 0 && set_idx_loop == 0 {
-                                        log::info!("CPU: set={}, columns.len={}, cosets.len={}, left_iters={}, right_iters={}", 
-                                                   set_idx_loop, columns.len(), cosets.len(), col_count_left, col_count_right);
                                     }
 
                                     *value = *value * y + ((left - right) * l_active_row[idx]);
@@ -989,7 +786,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                         cfg.is_previous_value_on_device = true;
                                         cfg.is_result_on_device = true;
 
-                                        let start = std::time::Instant::now();
+                                        // let start = std::time::Instant::now();
                                         gate_evaluation(
                                             &gate_data,
                                             &calculation_data,
@@ -998,7 +795,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                             &cfg,
                                         )
                                         .unwrap();
-                                        log::info!("evaluate_h gate evaluation time 2 : {:?}", start.elapsed());
+                                        // log::info!("evaluate_h gate evaluation time 2 : {:?}", start.elapsed());
 
                                         let cfg = VecOpsConfig::default();
                                         inplace_invert(&mut d_result, &stream);
@@ -1099,7 +896,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                         cfg.is_previous_value_on_device = true;
                                         cfg.is_result_on_device = true;
 
-                                        let start = std::time::Instant::now();
+                                        // let start = std::time::Instant::now();
                                         gate_evaluation(
                                             &gate_data,
                                             &calculation_data,
@@ -1108,7 +905,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                             &cfg,
                                         )
                                         .unwrap();
-                                        log::info!("evaluate_h gate evaluation time 3 : {:?}", start.elapsed());
+                                        // log::info!("evaluate_h gate evaluation time 3 : {:?}", start.elapsed());
 
                                         inplace_mul(&mut d_inputs_prods, &d_result, &stream);
                                     });
@@ -1169,7 +966,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                     let mut d_table_values =
                                         DeviceVec::device_malloc_async(values.len(), &stream).unwrap();
 
-                                    let start = std::time::Instant::now();
+                                    // let start = std::time::Instant::now();
                                     gate_evaluation(
                                         &gate_data,
                                         &calculation_data,
@@ -1178,7 +975,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                         &cfg,
                                     )
                                     .unwrap();
-                                    log::info!("evaluate_h gate evaluation time 4 : {:?}", start.elapsed());
+                                    // log::info!("evaluate_h gate evaluation time 4 : {:?}", start.elapsed());
 
                                     d_table_values
                                 };
