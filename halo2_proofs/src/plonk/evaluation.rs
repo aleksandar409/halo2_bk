@@ -1324,7 +1324,7 @@ impl<C: CurveAffine> GraphEvaluator<C> {
 }
 
 /// Simple evaluation of an expression
-pub fn evaluate<F: Field + PrimeField, B: Basis>(
+pub fn evaluate<F: Field, B: Basis>(
     expression: &Expression<F>,
     size: usize,
     rot_scale: i32,
@@ -1333,182 +1333,33 @@ pub fn evaluate<F: Field + PrimeField, B: Basis>(
     instance: &[Polynomial<F, B>],
     challenges: &[F],
 ) -> Vec<F> {
-    log::info!("------------ evaluate START ------------ size={}, rot_scale={}, expression={:?}", 
-               size, rot_scale, expression);
-    let start = std::time::Instant::now();
-    
-    // Use GPU acceleration for larger expressions (threshold: 2^20 points)
-    let use_gpu = std::env::var("USE_GPU").is_ok() && size >= (1 << 20);
-    
-    if use_gpu {
-        log::info!("------------ evaluate GPU ------------ size={}", size);
-        let result = evaluate_gpu(expression, size, rot_scale, fixed, advice, instance, challenges);
-        log::info!("------------ evaluate ------------ time: {:?}", start.elapsed());
-        result
-    } else {
-        // CPU fallback
-        let mut values = vec![F::ZERO; size];
-        let isize = size as i32;
-        parallelize(&mut values, |values, start| {
-            for (i, value) in values.iter_mut().enumerate() {
-                let idx = start + i;
-                *value = expression.evaluate(
-                    &|scalar| scalar,
-                    &|_| panic!("virtual selectors are removed during optimization"),
-                    &|query| {
-                        fixed[query.column_index]
-                            [get_rotation_idx(idx, query.rotation.0, rot_scale, isize)]
-                    },
-                    &|query| {
-                        advice[query.column_index]
-                            [get_rotation_idx(idx, query.rotation.0, rot_scale, isize)]
-                    },
-                    &|query| {
-                        instance[query.column_index]
-                            [get_rotation_idx(idx, query.rotation.0, rot_scale, isize)]
-                    },
-                    &|challenge| challenges[challenge.index()],
-                    &|a| -a,
-                    &|a, b| a + &b,
-                    &|a, b| a * b,
-                    &|a, scalar| a * scalar,
-                );
-            }
-        });
-        log::info!("------------ evaluate ------------ time: {:?}", start.elapsed());
-        values
-    }
-}
-
-/// GPU-accelerated evaluation of an expression
-/// Note: Currently specialized for BN254 curve (halo2curves::bn256::G1Affine)
-fn evaluate_gpu<F: Field + PrimeField, B: Basis>(
-    expression: &Expression<F>,
-    size: usize,
-    rot_scale: i32,
-    fixed: &[Polynomial<F, B>],
-    advice: &[Polynomial<F, B>],
-    instance: &[Polynomial<F, B>],
-    challenges: &[F],
-) -> Vec<F> {
-    use icicle_bn254::curve::ScalarField;
-    use icicle_core::gate_ops::{GateData, CalculationData, HornerData, GateOpsConfig, gate_evaluation};
-    use icicle_runtime::{memory::DeviceVec, stream::IcicleStream};
-    
-    // Type safety check: ensure F is BN254 scalar field
-    type Bn254Scalar = <halo2curves::bn256::G1Affine as CurveAffine>::ScalarExt;
-    
-    // SAFETY: This function is only called when F = Bn254Scalar
-    // We verify this at runtime as a safety check
-    assert_eq!(std::mem::size_of::<F>(), std::mem::size_of::<Bn254Scalar>());
-    assert_eq!(std::mem::align_of::<F>(), std::mem::align_of::<Bn254Scalar>());
-    
-    // SAFETY: Transmute expression and polynomials to BN254 scalar type
-    // This is safe because we verified the types have same size/alignment
-    let bn254_expression: &Expression<Bn254Scalar> = unsafe {
-        std::mem::transmute(expression)
-    };
-    let bn254_fixed: &[Polynomial<Bn254Scalar, B>] = unsafe {
-        std::mem::transmute(fixed)
-    };
-    let bn254_advice: &[Polynomial<Bn254Scalar, B>] = unsafe {
-        std::mem::transmute(advice)
-    };
-    let bn254_instance: &[Polynomial<Bn254Scalar, B>] = unsafe {
-        std::mem::transmute(instance)
-    };
-    let bn254_challenges: &[Bn254Scalar] = unsafe {
-        std::mem::transmute(challenges)
-    };
-    
-    // Create a simple GraphEvaluator for this single expression
-    let mut graph = GraphEvaluator::<halo2curves::bn256::G1Affine>::default();
-    let _result = graph.add_expression(bn254_expression);
-    
-    let stream = IcicleStream::default();
-    
-    // Upload fixed/advice/instance columns to GPU
-    let d_fixed = crate::icicle::device_vec_from_poly_vec::<halo2curves::bn256::G1Affine, B>(bn254_fixed, &stream);
-    let d_advice = crate::icicle::device_vec_from_poly_vec::<halo2curves::bn256::G1Affine, B>(bn254_advice, &stream);
-    let d_instance = crate::icicle::device_vec_from_poly_vec::<halo2curves::bn256::G1Affine, B>(bn254_instance, &stream);
-    
-    // Upload challenges
-    let icicle_challenges = crate::icicle::icicle_scalars_from_c_scalars::<Bn254Scalar>(bn254_challenges);
-    
-    // Dummy beta/gamma/theta/y (not used in simple expression evaluation)
-    let dummy_scalar = vec![ScalarField::zero()];
-    
-    let gate_data = GateData::new(
-        unsafe { d_fixed.as_ptr() },
-        fixed.len() as u32,
-        if fixed.len() > 0 { fixed[0].len() } else { 0 } as u32,
-        unsafe { d_advice.as_ptr() },
-        advice.len() as u32,
-        if advice.len() > 0 { advice[0].len() } else { 0 } as u32,
-        unsafe { d_instance.as_ptr() },
-        instance.len() as u32,
-        if instance.len() > 0 { instance[0].len() } else { 0 } as u32,
-        icicle_challenges.as_ptr(),
-        challenges.len() as u32,
-        dummy_scalar.as_ptr(),
-        dummy_scalar.as_ptr(),
-        dummy_scalar.as_ptr(),
-        dummy_scalar.as_ptr(),
-    );
-    
-    let (icicle_calculations, targets, value_types, value_indices, icicle_constants, icicle_rotations, 
-         calc_size, num_intermediates, horner_value_types, horner_value_indices, horner_offsets, horner_sizes) = 
-        crate::icicle::create_calculation_data::<halo2curves::bn256::G1Affine>(
-            &graph.calculations,
-            &graph.constants,
-            &graph.rotations,
-            graph.num_intermediates,
-        );
-    
-    let calculation_data = CalculationData::new(
-        icicle_calculations.as_ptr(),
-        targets.as_ptr(),
-        value_types.as_ptr(),
-        value_indices.as_ptr(),
-        icicle_constants.as_ptr(),
-        icicle_constants.len() as u32,
-        icicle_rotations.as_ptr(),
-        icicle_rotations.len() as u32,
-        std::ptr::null(),
-        true,
-        calc_size,
-        num_intermediates,
-        size as u32,
-        rot_scale as u32,
-        size as u32,
-    );
-    
-    let horner_data = HornerData::new(
-        horner_value_types.as_ptr(),
-        horner_value_indices.as_ptr(),
-        horner_offsets.as_ptr(),
-        horner_sizes.as_ptr(),
-        horner_value_types.len() as u32
-    );
-    
-    let mut d_result = DeviceVec::device_malloc_async(size, &stream).unwrap();
-    
-    let mut cfg = GateOpsConfig::default();
-    cfg.is_fixed_on_device = true;
-    cfg.is_advice_on_device = true;
-    cfg.is_instance_on_device = true;
-    cfg.is_previous_value_on_device = true;
-    cfg.is_result_on_device = true;
-    
-    gate_evaluation(&gate_data, &calculation_data, &horner_data, &mut d_result, &cfg).unwrap();
-    
-    // Download result from GPU
-    let bn254_result: Vec<Bn254Scalar> = crate::icicle::c_scalars_from_device_vec(&mut d_result, &stream);
-    
-    // SAFETY: Transmute result back to generic type F
-    // This is safe because we verified F and Bn254Scalar have same size/alignment
-    let halo2_result: Vec<F> = unsafe {
-        std::mem::transmute(bn254_result)
-    };
-    halo2_result
+    let mut values = vec![F::ZERO; size];
+    let isize = size as i32;
+    parallelize(&mut values, |values, start| {
+        for (i, value) in values.iter_mut().enumerate() {
+            let idx = start + i;
+            *value = expression.evaluate(
+                &|scalar| scalar,
+                &|_| panic!("virtual selectors are removed during optimization"),
+                &|query| {
+                    fixed[query.column_index]
+                        [get_rotation_idx(idx, query.rotation.0, rot_scale, isize)]
+                },
+                &|query| {
+                    advice[query.column_index]
+                        [get_rotation_idx(idx, query.rotation.0, rot_scale, isize)]
+                },
+                &|query| {
+                    instance[query.column_index]
+                        [get_rotation_idx(idx, query.rotation.0, rot_scale, isize)]
+                },
+                &|challenge| challenges[challenge.index()],
+                &|a| -a,
+                &|a, b| a + &b,
+                &|a, b| a * b,
+                &|a, scalar| a * scalar,
+            );
+        }
+    });
+    values
 }
