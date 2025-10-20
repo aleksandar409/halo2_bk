@@ -29,6 +29,7 @@ namespace icicle {
     const T* gamma;
     const T* y;
     const T* delta_start;
+    const T* delta_const;
     const T* extended_omega;
     uint32_t extended_len;
     uint32_t num_sets;
