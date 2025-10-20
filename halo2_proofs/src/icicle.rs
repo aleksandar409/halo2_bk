@@ -15,6 +15,15 @@ use maybe_rayon::iter::IntoParallelRefIterator;
 use maybe_rayon::iter::ParallelIterator;
 use std::{env, mem};
 
+// Debug: Log device context state
+pub fn log_device_state(context: &str) {
+    use icicle_runtime::get_active_device;
+    match get_active_device() {
+        Ok(device) => log::info!("[DEVICE_STATE] {}: Device OK - {:?}", context, device),
+        Err(e) => log::error!("[DEVICE_STATE] {}: Device ERROR - {:?}", context, e),
+    }
+}
+
 /// load cpu or cuda backend
 pub fn try_load_and_set_backend_device(device_type: &str) {
     if device_type != "CPU" {
@@ -225,6 +234,9 @@ pub fn device_vec_from_poly_vec<C: CurveAffine, B>(
 
 /// device vec from c scalars
 pub fn device_vec_from_c_scalars<G: Field>(coeffs: &[G], stream: &IcicleStream) -> DeviceVec<ScalarField> {
+    log::debug!("[DEVICE_VEC] Creating DeviceVec<ScalarField> size={}, stream_is_null={}", coeffs.len(), stream.is_null());
+    log_device_state("device_vec_from_c_scalars");
+    
     let icicle_scalars = unsafe { &*(coeffs as *const _ as *const [ScalarField]) };
 
     // Create a HostSlice from the mutable slice
@@ -238,6 +250,7 @@ pub fn device_vec_from_c_scalars<G: Field>(coeffs: &[G], stream: &IcicleStream) 
     // Convert from Montgomery representation using the Icicle type's conversion method
     ScalarField::from_mont(&mut icicle_scalars, stream);
 
+    log::debug!("[DEVICE_VEC] Created DeviceVec<ScalarField> successfully");
     icicle_scalars
 }
 

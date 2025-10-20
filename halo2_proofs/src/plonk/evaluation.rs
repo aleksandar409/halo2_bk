@@ -362,6 +362,9 @@ impl<C: CurveAffine> Evaluator<C> {
 
         let mut values = domain.empty_extended();
 
+        // Debug: Check device state at start
+        crate::icicle::log_device_state("evaluate_h START");
+
         // Core expression evaluations
         for ((((advice, instance), lookups), shuffles), permutation) in advice_polys
             .iter()
@@ -521,6 +524,9 @@ impl<C: CurveAffine> Evaluator<C> {
                     
                     if use_gpu {
                         log::info!("Using GPU-accelerated permutation constraints");
+                        // Debug: Check device state before permutation
+                        crate::icicle::log_device_state("BEFORE permutation GPU");
+                        
                         // Use default synchronous stream to maintain consistent device context
                         let stream = IcicleStream::default();
                         
@@ -611,7 +617,13 @@ impl<C: CurveAffine> Evaluator<C> {
                         // No need to synchronize here - c_scalars_from_device_vec already did it
                         // and master_stream will be synchronized once at the end
                         log::info!("evaluate_h permutation position 14");
+                        
+                        // Debug: Check device state after permutation
+                        crate::icicle::log_device_state("AFTER permutation GPU");
+                        
+                        log::info!("About to drop permutation DeviceVec objects...");
                         // Using default stream - no manual cleanup needed
+                        log::info!("Permutation DeviceVec objects will auto-drop at end of scope");
                         
                     } else {
                         // CPU fallback for small domains
@@ -1121,7 +1133,15 @@ impl<C: CurveAffine> Evaluator<C> {
                 }
             }
             log::info!("evaluate_h advice and instance time 8 : {:?}", start.elapsed());
+            
+            // Debug: Check device state at end of iteration
+            crate::icicle::log_device_state("END of iteration");
+            log::info!("Iteration complete, local variables will drop...");
         }
+        
+        // Debug: Check device state before return
+        crate::icicle::log_device_state("evaluate_h BEFORE RETURN");
+        log::info!("evaluate_h returning, all DeviceVec should have been dropped...");
         
         // All streams are now local to their respective sections
         // Each section manages its own stream lifecycle
