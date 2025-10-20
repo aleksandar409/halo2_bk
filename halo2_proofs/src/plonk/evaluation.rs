@@ -1444,15 +1444,15 @@ fn try_evaluate_gpu<F: Field, B: Basis>(
     // Create column pointer arrays
     let fixed_ptrs: Vec<*const ScalarField> = d_fixed_columns
         .iter()
-        .map(|dv| dv.as_ptr() as *const ScalarField)
+        .map(|dv| unsafe { dv.as_ptr() as *const ScalarField })
         .collect();
     let advice_ptrs: Vec<*const ScalarField> = d_advice_columns
         .iter()
-        .map(|dv| dv.as_ptr() as *const ScalarField)
+        .map(|dv| unsafe { dv.as_ptr() as *const ScalarField })
         .collect();
     let instance_ptrs: Vec<*const ScalarField> = d_instance_columns
         .iter()
-        .map(|dv| dv.as_ptr() as *const ScalarField)
+        .map(|dv| unsafe { dv.as_ptr() as *const ScalarField })
         .collect();
     
     // Convert calculation data
