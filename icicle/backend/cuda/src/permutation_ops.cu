@@ -207,15 +207,15 @@ __global__ void permutation_constraint_kernel(
             col_count_right++;
         }
         
+        S constraint = (left - right) * l_active_row[idx];
+        
         if (idx == 0 && set_idx == 0) {
             printf("[CUDA DEBUG] idx=0, set=0, left_iters=%d, right_iters=%d\n", col_count_left, col_count_right);
-            // Print some intermediate values for debugging
-            printf("[CUDA DEBUG] idx=0, set=0: beta_term[0]=%u, current_delta[0]=%u\n", 
-                   ((unsigned int*)&beta_term)[0], ((unsigned int*)&current_delta)[0]);
-            printf("[CUDA DEBUG] delta_start_val[0]=%u\n", ((unsigned int*)&delta_start_val)[0]);
+            printf("[CUDA DEBUG] left[0]=%u, right[0]=%u, constraint[0]=%u\n",
+                   ((unsigned int*)&left)[0], ((unsigned int*)&right)[0], 
+                   ((unsigned int*)&constraint)[0]);
         }
         
-        S constraint = (left - right) * l_active_row[idx];
         result = result * y_val + constraint;
     }
     

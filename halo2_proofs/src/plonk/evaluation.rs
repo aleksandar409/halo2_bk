@@ -721,12 +721,24 @@ impl<C: CurveAffine> Evaluator<C> {
                                             col_count_right += 1;
                                         }
                                         
+                                let constraint = (left - right) * l_active_row[idx];
+                                        
                                         if idx == 0 && set_idx_loop == 0 {
                                             log::info!("CPU: set={}, columns.len={}, cosets.len={}, left_iters={}, right_iters={}", 
                                                        set_idx_loop, columns.len(), cosets.len(), col_count_left, col_count_right);
+                                            let left_repr = left.to_repr();
+                                            let right_repr = right.to_repr();
+                                            let constraint_repr = constraint.to_repr();
+                                            let left_bytes = left_repr.as_ref();
+                                            let right_bytes = right_repr.as_ref();
+                                            let constraint_bytes = constraint_repr.as_ref();
+                                            log::info!("CPU: left[0]={}, right[0]={}, constraint[0]={}",
+                                                       u32::from_le_bytes([left_bytes[0], left_bytes[1], left_bytes[2], left_bytes[3]]),
+                                                       u32::from_le_bytes([right_bytes[0], right_bytes[1], right_bytes[2], right_bytes[3]]),
+                                                       u32::from_le_bytes([constraint_bytes[0], constraint_bytes[1], constraint_bytes[2], constraint_bytes[3]]));
                                 }
 
-                                *value = *value * y + ((left - right) * l_active_row[idx]);
+                                *value = *value * y + constraint;
                             }
                             beta_term *= &extended_omega;
                         }
