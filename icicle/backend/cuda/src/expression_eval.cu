@@ -100,33 +100,24 @@ __global__ void expression_eval_kernel(
         // Get operand values based on value_type
         auto get_value = [&](int operand_idx) -> S {
             uint8_t vtype = value_types[calc_idx * 2 + operand_idx];
-            uint32_t vidx = value_indices[calc_idx * 2 + operand_idx];
+            // Note: value_indices stores TWO u32 values per operand (idx0, idx1)
+            int base_idx = (calc_idx * 2 + operand_idx) * 2;
+            uint32_t idx0 = value_indices[base_idx];
+            uint32_t idx1 = value_indices[base_idx + 1];
             
             switch (vtype) {
                 case 0: // Constant
-                    return constants[vidx];
+                    return constants[idx0];
                 case 1: // Intermediate
-                    return intermediates[vidx];
-                case 2: // Fixed
-                    {
-                        uint32_t col_idx = vidx >> 16;
-                        uint32_t rot_idx = vidx & 0xFFFF;
-                        return fixed_columns[col_idx][rotation_indices[rot_idx]];
-                    }
-                case 3: // Advice
-                    {
-                        uint32_t col_idx = vidx >> 16;
-                        uint32_t rot_idx = vidx & 0xFFFF;
-                        return advice_columns[col_idx][rotation_indices[rot_idx]];
-                    }
-                case 4: // Instance
-                    {
-                        uint32_t col_idx = vidx >> 16;
-                        uint32_t rot_idx = vidx & 0xFFFF;
-                        return instance_columns[col_idx][rotation_indices[rot_idx]];
-                    }
+                    return intermediates[idx0];
+                case 2: // Fixed - idx0=column, idx1=rotation
+                    return fixed_columns[idx0][rotation_indices[idx1]];
+                case 3: // Advice - idx0=column, idx1=rotation
+                    return advice_columns[idx0][rotation_indices[idx1]];
+                case 4: // Instance - idx0=column, idx1=rotation
+                    return instance_columns[idx0][rotation_indices[idx1]];
                 case 5: // Challenge
-                    return challenges[vidx];
+                    return challenges[idx0];
                 default:
                     return S::zero();
             }
