@@ -1324,7 +1324,7 @@ impl<C: CurveAffine> GraphEvaluator<C> {
 }
 
 /// Simple evaluation of an expression
-pub fn evaluate<F: Field, B: Basis>(
+pub fn evaluate<F: Field + PrimeField, B: Basis>(
     expression: &Expression<F>,
     size: usize,
     rot_scale: i32,
