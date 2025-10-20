@@ -701,28 +701,27 @@ impl<C: CurveAffine> Evaluator<C> {
                 let h_inputs_inv_sum = HostSlice::from_slice(&inputs_inv_sum_vec);
 
                 for (n, lookup) in lookups.iter().enumerate() {
+                    // CRITICAL: Create ALL streams in outer scope so they outlive ALL DeviceVec objects
+                    let mut stream_m_poly = IcicleStream::create().unwrap();
+                    let mut stream_phi_poly = IcicleStream::create().unwrap();
+                    let mut stream_inv_sum = IcicleStream::create().unwrap();
+                    let mut stream_prods = IcicleStream::create().unwrap();
 
                     let ((m_coset, phi_coset), (inputs_inv_sums, (inputs_prods, table_values))) = join(
                         || {
-                            let mut stream_m_poly = IcicleStream::create().unwrap();
-                            let mut stream_phi_poly = IcicleStream::create().unwrap();
-
                             let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, &stream_m_poly);
                             let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, &stream_phi_poly);
 
                             // Synchronize to ensure GPU operations complete
                             stream_m_poly.synchronize().unwrap();
                             stream_phi_poly.synchronize().unwrap();
-                            
-                            // DON'T destroy streams here - let RAII handle cleanup after DeviceVec is dropped
-                            // stream_m_poly.destroy().unwrap();  // REMOVED - causes "invalid active device" error
-                            // stream_phi_poly.destroy().unwrap(); // REMOVED - causes "invalid active device" error
 
                             (m_coset, phi_coset)
                         },
                         || join(
                             || {
-                                let mut stream: IcicleStream = IcicleStream::create().unwrap();
+                                // Use stream from outer scope instead of creating new one
+                                let stream = &stream_inv_sum;
 
                                 let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
 
@@ -834,7 +833,8 @@ impl<C: CurveAffine> Evaluator<C> {
                                 d_inputs_inv_sum
                             },
                             || {
-                                let mut stream = IcicleStream::create().unwrap();
+                                // Use stream from outer scope instead of creating new one
+                                let stream = &stream_prods;
                                 let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
 
                                 let gate_data = GateData::new(
