@@ -15,15 +15,6 @@ use maybe_rayon::iter::IntoParallelRefIterator;
 use maybe_rayon::iter::ParallelIterator;
 use std::{env, mem};
 
-// Debug: Log device context state
-pub fn log_device_state(context: &str) {
-    use icicle_runtime::get_active_device;
-    match get_active_device() {
-        Ok(device) => log::info!("[DEVICE_STATE] {}: Device OK - {:?}", context, device),
-        Err(e) => log::error!("[DEVICE_STATE] {}: Device ERROR - {:?}", context, e),
-    }
-}
-
 /// load cpu or cuda backend
 pub fn try_load_and_set_backend_device(device_type: &str) {
     if device_type != "CPU" {
@@ -234,9 +225,6 @@ pub fn device_vec_from_poly_vec<C: CurveAffine, B>(
 
 /// device vec from c scalars
 pub fn device_vec_from_c_scalars<G: Field>(coeffs: &[G], stream: &IcicleStream) -> DeviceVec<ScalarField> {
-    log::debug!("[DEVICE_VEC] Creating DeviceVec<ScalarField> size={}, stream_is_null={}", coeffs.len(), stream.is_null());
-    log_device_state("device_vec_from_c_scalars");
-    
     let icicle_scalars = unsafe { &*(coeffs as *const _ as *const [ScalarField]) };
 
     // Create a HostSlice from the mutable slice
@@ -250,7 +238,6 @@ pub fn device_vec_from_c_scalars<G: Field>(coeffs: &[G], stream: &IcicleStream) 
     // Convert from Montgomery representation using the Icicle type's conversion method
     ScalarField::from_mont(&mut icicle_scalars, stream);
 
-    log::debug!("[DEVICE_VEC] Created DeviceVec<ScalarField> successfully");
     icicle_scalars
 }
 
@@ -543,20 +530,15 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
     blinding_factors: i32,
     stream: &IcicleStream,
 ) -> Result<(), String> {
-    log::info!("evaluate_permutation_constraints_gpu position 1");
     use icicle_runtime::memory::HostSlice;
-    log::info!("evaluate_permutation_constraints_gpu position 2");
+    
     // Upload scalar challenges
     let d_beta = device_vec_from_c_scalars(&[*beta], stream);
-    log::info!("evaluate_permutation_constraints_gpu position 3");
     let d_gamma = device_vec_from_c_scalars(&[*gamma], stream);
-    log::info!("evaluate_permutation_constraints_gpu position 4");
     let d_y = device_vec_from_c_scalars(&[*y], stream);
-    log::info!("evaluate_permutation_constraints_gpu position 5");
     let d_delta_start = device_vec_from_c_scalars(&[*delta_start], stream);
-    log::info!("evaluate_permutation_constraints_gpu position 6");
     let d_extended_omega = device_vec_from_c_scalars(&[*extended_omega], stream);
-    log::info!("evaluate_permutation_constraints_gpu position 7");
+    
     // Upload column metadata
     let d_column_types = {
         let mut d = DeviceVec::device_malloc(column_types.len()).unwrap();
@@ -564,40 +546,40 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
         d.copy_from_host(h_slice).unwrap();
         d
     };
-    log::info!("evaluate_permutation_constraints_gpu position 8");
+    
     let d_column_indices = {
         let mut d = DeviceVec::device_malloc(column_indices.len()).unwrap();
         let h_slice = HostSlice::from_slice(column_indices);
         d.copy_from_host(h_slice).unwrap();
         d
     };
-    log::info!("evaluate_permutation_constraints_gpu position 9");
+    
     // Create array of device pointers for permutation products
     let perm_prod_ptrs: Vec<*const std::ffi::c_void> = permutation_products
         .iter()
         .map(|v| unsafe { v.as_ptr() as *const std::ffi::c_void })
         .collect();
-    log::info!("evaluate_permutation_constraints_gpu position 10");
+    
     let d_perm_prod_ptrs = {
         let mut d = DeviceVec::device_malloc(perm_prod_ptrs.len()).unwrap();
         let h_slice = HostSlice::from_slice(&perm_prod_ptrs);
         d.copy_from_host(h_slice).unwrap();
         d
     };
-    log::info!("evaluate_permutation_constraints_gpu position 11");
+    
     // Create array of device pointers for perm cosets
     let perm_coset_ptrs: Vec<*const std::ffi::c_void> = perm_cosets
         .iter()
         .map(|v| unsafe { v.as_ptr() as *const std::ffi::c_void })
         .collect();
-    log::info!("evaluate_permutation_constraints_gpu position 12");
+    
     let d_perm_coset_ptrs = {
         let mut d = DeviceVec::device_malloc(perm_coset_ptrs.len()).unwrap();
         let h_slice = HostSlice::from_slice(&perm_coset_ptrs);
         d.copy_from_host(h_slice).unwrap();
         d
     };
-    log::info!("evaluate_permutation_constraints_gpu position 13");
+    
     let perm_data = unsafe {
         PermutationData::new(
             d_perm_prod_ptrs.as_ptr() as *const *const ScalarField,
@@ -627,34 +609,15 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
             blinding_factors,
         )
     };
-    log::info!("evaluate_permutation_constraints_gpu position 14");
+    
     let mut config = PermutationConfig::default();
-    log::info!("evaluate_permutation_constraints_gpu position 15");
     config.stream_handle = stream.into();
-    log::info!("evaluate_permutation_constraints_gpu position 16");
     config.is_data_on_device = true;
     config.is_async = false;  // Force synchronous execution to ensure kernel completes before returning
-    log::info!("evaluate_permutation_constraints_gpu position 17");
-    let result = icicle_core::permutation_ops::permutation_evaluation(
+    
+    icicle_core::permutation_ops::permutation_evaluation(
         &perm_data,
         &config,
         values,
-    ).map_err(|e| format!("Permutation evaluation failed: {:?}", e));
-    log::info!("evaluate_permutation_constraints_gpu position 18-------");
-    
-    // Only synchronize if stream is non-null (not default stream)
-    if !stream.is_null() {
-        stream.synchronize().map_err(|e| format!("Stream sync failed: {:?}", e))?;
-        log::info!("evaluate_permutation_constraints_gpu position 19 - stream synchronized");
-    } else {
-        log::info!("evaluate_permutation_constraints_gpu position 19 - skipped sync (default stream)");
-    }
-    
-    log_device_state("After permutation FFI call");
-    log::info!("evaluate_permutation_constraints_gpu position 20 - about to return");
-    
-    // Let Rust's RAII handle DeviceVec cleanup
-    // Objects will be dropped in reverse order of declaration, ensuring stream is still valid
-    
-    result
+    ).map_err(|e| format!("Permutation evaluation failed: {:?}", e))
 }

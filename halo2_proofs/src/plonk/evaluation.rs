@@ -362,9 +362,6 @@ impl<C: CurveAffine> Evaluator<C> {
 
         let mut values = domain.empty_extended();
 
-        // Debug: Check device state at start
-        crate::icicle::log_device_state("evaluate_h START");
-
         // Core expression evaluations
         for ((((advice, instance), lookups), shuffles), permutation) in advice_polys
             .iter()
@@ -377,31 +374,37 @@ impl<C: CurveAffine> Evaluator<C> {
             let (instance, advice) = join(
                 || {
                     let start = std::time::Instant::now();
-                    // Use synchronous operations (IcicleStream::default) to avoid device context issues
+                    // OPTIMIZATION: Create one stream per parallel thread instead of per polynomial
+                    let mut stream = IcicleStream::create().unwrap();
                     log::info!("evaluate_h create instance stream time 1 : {:?}", start.elapsed());
                     let instance: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = instance
                         .par_iter()
                         .map(|poly| {
-                            domain.coeff_to_extended(poly, &IcicleStream::default())
+                            domain.coeff_to_extended(poly, &stream)
                         })
                         .collect();
                     
                     let start = std::time::Instant::now();
+                    stream.synchronize().unwrap();
+                    stream.destroy().unwrap();
                     log::info!("evaluate_h destroy instance stream time 2 : {:?}", start.elapsed());
                     instance
                 },
                 || {
                     let start = std::time::Instant::now();
-                    // Use synchronous operations (IcicleStream::default) to avoid device context issues
+                    // OPTIMIZATION: Create one stream per parallel thread instead of per polynomial
+                    let mut stream = IcicleStream::create().unwrap();
                     log::info!("evaluate_h create advice stream time 3 : {:?}", start.elapsed());
                     let advice: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = advice
                         .par_iter()
                         .map(|poly| {
-                            domain.coeff_to_extended(poly, &IcicleStream::default())
+                            domain.coeff_to_extended(poly, &stream)
                         })
                         .collect();
                     
                     let start = std::time::Instant::now();
+                    stream.synchronize().unwrap();
+                    stream.destroy().unwrap();
                     log::info!("evaluate_h destroy advice stream time 4 : {:?}", start.elapsed());
                     advice
                 },
@@ -524,62 +527,45 @@ impl<C: CurveAffine> Evaluator<C> {
                     
                     if use_gpu {
                         log::info!("Using GPU-accelerated permutation constraints");
-                        // Debug: Check device state before permutation
-                        crate::icicle::log_device_state("BEFORE permutation GPU");
+                        let mut stream = IcicleStream::create().unwrap();
                         
-                        // Use default synchronous stream to maintain consistent device context
-                        let stream = IcicleStream::default();
-                        
-                        log::info!("evaluate_h permutation position 1");
                         // Upload permutation products to GPU
                         let d_perm_products: Vec<DeviceVec<ScalarField>> = sets
                             .iter()
                             .map(|set| device_vec_from_c_scalars(&set.permutation_product_coset, &stream))
                             .collect();
                         
-                        log::info!("evaluate_h permutation position 2");
                         // Upload permutation cosets to GPU
                         let d_perm_cosets: Vec<DeviceVec<ScalarField>> = pk.permutation.cosets
                             .iter()
                             .map(|coset| device_vec_from_c_scalars(coset, &stream))
                             .collect();
                         
-                        log::info!("evaluate_h permutation position 3");
                         // Prepare column metadata
                         let mut column_types = Vec::new();
-                        log::info!("evaluate_h permutation position 4");
                         let mut column_indices = Vec::new();
-                        log::info!("evaluate_h permutation position 5");
-                        let mut i = 0;
+                        
                         for columns_chunk in p.columns.chunks(chunk_len) {
-                            let mut j = 0;
                             for &column in columns_chunk {
                                 match column.column_type() {
                                     Any::Fixed => {
                                         column_types.push(0i32);
                                         column_indices.push(column.index() as i32);
-                                        log::info!("evaluate_h permutation position 6, i: {}, j: {}", i, j);
                                     }
                                     Any::Advice(_) => {
                                         column_types.push(1i32);
                                         column_indices.push(column.index() as i32);
-                                        log::info!("evaluate_h permutation position 7, i: {}, j: {}", i, j);
                                     }
                                     Any::Instance => {
                                         column_types.push(2i32);
                                         column_indices.push(column.index() as i32);
-                                        log::info!("evaluate_h permutation position 8, i: {}, j: {}", i, j);
                                     }
                                 }
-                                j += 1;
                             }
-                            i += 1;
                         }
-                        log::info!("evaluate_h permutation position 9");
-
+                        
                         // Upload current values to GPU
                         let mut d_values = device_vec_from_c_scalars(&values, &stream);
-                        log::info!("evaluate_h permutation position 10");
                         
                         // Call GPU kernel
                         crate::icicle::evaluate_permutation_constraints_gpu::<C>(
@@ -608,22 +594,13 @@ impl<C: CurveAffine> Evaluator<C> {
                             blinding_factors as i32,
                             &stream,
                         ).expect("GPU permutation evaluation failed");
-                        log::info!("evaluate_h permutation position 11");
+                        
                         // Copy result back
                         let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_values, &stream);
-                        log::info!("evaluate_h permutation position 12");
                         values = Polynomial::from_vec(halo2_result);
-                        log::info!("evaluate_h permutation position 13");
-                        // No need to synchronize here - c_scalars_from_device_vec already did it
-                        // and master_stream will be synchronized once at the end
-                        log::info!("evaluate_h permutation position 14");
                         
-                        // Debug: Check device state after permutation
-                        crate::icicle::log_device_state("AFTER permutation GPU");
-                        
-                        log::info!("About to drop permutation DeviceVec objects...");
-                        // Using default stream - no manual cleanup needed
-                        log::info!("Permutation DeviceVec objects will auto-drop at end of scope");
+                        stream.synchronize().unwrap();
+                        stream.destroy().unwrap();
                         
                     } else {
                         // CPU fallback for small domains
@@ -703,7 +680,7 @@ impl<C: CurveAffine> Evaluator<C> {
                         });
                     }
                 }
-	        }
+	    }
             log::info!("evaluate_h advice and instance time 6 : {:?}", start.elapsed());
             let start = std::time::Instant::now();
 
@@ -718,29 +695,27 @@ impl<C: CurveAffine> Evaluator<C> {
                 let h_inputs_inv_sum = HostSlice::from_slice(&inputs_inv_sum_vec);
 
                 for (n, lookup) in lookups.iter().enumerate() {
-                    // Use synchronous operations to maintain consistent device context
-                    let stream_m_poly = IcicleStream::default();
-                    let stream_phi_poly = IcicleStream::default();
-                    let stream_inv_sum = IcicleStream::default();
-                    let stream_prods = IcicleStream::default();
 
                     let ((m_coset, phi_coset), (inputs_inv_sums, (inputs_prods, table_values))) = join(
                         || {
+                            let mut stream_m_poly = IcicleStream::create().unwrap();
+                            let mut stream_phi_poly = IcicleStream::create().unwrap();
+
                             let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, &stream_m_poly);
                             let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, &stream_phi_poly);
 
-                            // Don't synchronize here - will sync master_stream once at the end
-                            // stream_m_poly.synchronize().unwrap();  // REMOVED - causes race condition!
-                            // stream_phi_poly.synchronize().unwrap(); // REMOVED - causes race condition!
+                            stream_m_poly.synchronize().unwrap();
+                            stream_phi_poly.synchronize().unwrap();
+                            stream_m_poly.destroy().unwrap();
+                            stream_phi_poly.destroy().unwrap();
 
                             (m_coset, phi_coset)
                         },
                         || join(
                             || {
-                                // Use stream from outer scope instead of creating new one
-                                let stream = &stream_inv_sum;
+                                let mut stream: IcicleStream = IcicleStream::create().unwrap();
 
-                                let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), stream).unwrap();
+                                let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
 
                                 let gate_data = GateData::new(
                                     unsafe { icicle_fixed.as_ptr() },
@@ -818,7 +793,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                         
                                         let mut cfg = GateOpsConfig::default();
                                         cfg.is_async = true;
-                                        cfg.stream_handle = stream.into();
+                                        cfg.stream_handle = (&stream).into();
                                         cfg.is_fixed_on_device = true;
                                         cfg.is_advice_on_device = true;
                                         cfg.is_instance_on_device = true;
@@ -843,15 +818,14 @@ impl<C: CurveAffine> Evaluator<C> {
                                     },
                                 );
 
-                                // Don't synchronize here - will sync master_stream once at the end
-                                // stream.synchronize().unwrap();  // REMOVED - causes race condition with parallel threads!
+                                stream.synchronize().unwrap();
+                                stream.destroy().unwrap();
 
                                 d_inputs_inv_sum
                             },
                             || {
-                                // Use stream from outer scope instead of creating new one
-                                let stream = &stream_prods;
-                                let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), stream).unwrap();
+                                let mut stream = IcicleStream::create().unwrap();
+                                let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
 
                                 let gate_data = GateData::new(
                                     unsafe { icicle_fixed.as_ptr() },
@@ -1020,8 +994,8 @@ impl<C: CurveAffine> Evaluator<C> {
                                     d_table_values
                                 };
 
-                                // Don't synchronize here - will sync master_stream once at the end
-                                // stream.synchronize().unwrap();  // REMOVED - causes race condition with parallel threads!
+                                stream.synchronize().unwrap();
+                                stream.destroy().unwrap();
 
                                 (d_inputs_prods, table_values)
                             }
@@ -1133,19 +1107,7 @@ impl<C: CurveAffine> Evaluator<C> {
                 }
             }
             log::info!("evaluate_h advice and instance time 8 : {:?}", start.elapsed());
-            
-            // Debug: Check device state at end of iteration
-            crate::icicle::log_device_state("END of iteration");
-            log::info!("Iteration complete, local variables will drop...");
         }
-        
-        // Debug: Check device state before return
-        crate::icicle::log_device_state("evaluate_h BEFORE RETURN");
-        log::info!("evaluate_h returning, all DeviceVec should have been dropped...");
-        
-        // All streams are now local to their respective sections
-        // Each section manages its own stream lifecycle
-        
         values
     }
 }
