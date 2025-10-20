@@ -626,7 +626,7 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
         &config,
         values,
     ).map_err(|e| format!("Permutation evaluation failed: {:?}", e));
-    log::info!("evaluate_permutation_constraints_gpu position 18");
+    log::info!("evaluate_permutation_constraints_gpu position 18-------");
     // Synchronize stream to ensure all GPU operations complete
     stream.synchronize().map_err(|e| format!("Stream sync failed: {:?}", e))?;
     log::info!("evaluate_permutation_constraints_gpu position 19");
