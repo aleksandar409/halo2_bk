@@ -521,8 +521,8 @@ impl<C: CurveAffine> Evaluator<C> {
                     
                     if use_gpu {
                         log::info!("Using GPU-accelerated permutation constraints");
-                        // Create dedicated stream for permutation operations  
-                        let mut stream = IcicleStream::create().unwrap();
+                        // Use default synchronous stream to maintain consistent device context
+                        let stream = IcicleStream::default();
                         
                         log::info!("evaluate_h permutation position 1");
                         // Upload permutation products to GPU
@@ -611,15 +611,7 @@ impl<C: CurveAffine> Evaluator<C> {
                         // No need to synchronize here - c_scalars_from_device_vec already did it
                         // and master_stream will be synchronized once at the end
                         log::info!("evaluate_h permutation position 14");
-                        
-                        // Explicitly drop DeviceVec objects before stream
-                        drop(d_values);
-                        drop(d_perm_cosets);
-                        drop(d_perm_products);
-                        
-                        // Now destroy stream
-                        stream.synchronize().unwrap();
-                        stream.destroy().unwrap();
+                        // Using default stream - no manual cleanup needed
                         
                     } else {
                         // CPU fallback for small domains
