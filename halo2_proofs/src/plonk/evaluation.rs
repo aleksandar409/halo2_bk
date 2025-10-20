@@ -1389,6 +1389,8 @@ fn try_evaluate_gpu<F: Field, B: Basis>(
     challenges: &[F],
 ) -> Option<Vec<F>> {
     use std::any::TypeId;
+    use icicle_bn254::curve::ScalarField;
+    use icicle_runtime::stream::IcicleStream;
     
     type Bn254Scalar = <halo2curves::bn256::G1Affine as CurveAffine>::ScalarExt;
     
@@ -1414,19 +1416,83 @@ fn try_evaluate_gpu<F: Field, B: Basis>(
         std::mem::transmute(challenges)
     };
     
-    // Call GPU evaluation
+    // Create GraphEvaluator to convert expression to calculation data
+    let mut graph = GraphEvaluator::<halo2curves::bn256::G1Affine>::default();
+    let _result = graph.add_expression(bn254_expression);
+    
     let stream = IcicleStream::default();
-    match crate::icicle::evaluate_expression_gpu::<halo2curves::bn256::G1Affine, B>(
-        bn254_expression,
+    
+    // Upload fixed columns to GPU
+    let d_fixed_columns: Vec<crate::icicle::DeviceVec<ScalarField>> = bn254_fixed
+        .iter()
+        .map(|poly| crate::icicle::device_vec_from_c_scalars(poly.as_ref(), &stream))
+        .collect();
+    
+    // Upload advice columns to GPU
+    let d_advice_columns: Vec<crate::icicle::DeviceVec<ScalarField>> = bn254_advice
+        .iter()
+        .map(|poly| crate::icicle::device_vec_from_c_scalars(poly.as_ref(), &stream))
+        .collect();
+    
+    // Upload instance columns to GPU
+    let d_instance_columns: Vec<crate::icicle::DeviceVec<ScalarField>> = bn254_instance
+        .iter()
+        .map(|poly| crate::icicle::device_vec_from_c_scalars(poly.as_ref(), &stream))
+        .collect();
+    
+    // Create column pointer arrays
+    let fixed_ptrs: Vec<*const ScalarField> = d_fixed_columns
+        .iter()
+        .map(|dv| dv.as_ptr() as *const ScalarField)
+        .collect();
+    let advice_ptrs: Vec<*const ScalarField> = d_advice_columns
+        .iter()
+        .map(|dv| dv.as_ptr() as *const ScalarField)
+        .collect();
+    let instance_ptrs: Vec<*const ScalarField> = d_instance_columns
+        .iter()
+        .map(|dv| dv.as_ptr() as *const ScalarField)
+        .collect();
+    
+    // Convert calculation data
+    let (calc_types, targets, val_types, val_indices, constants, rotations, 
+         _calc_size, num_intermediates, _horner_vt, _horner_vi, _horner_off, _horner_sz) = 
+        crate::icicle::create_calculation_data::<halo2curves::bn256::G1Affine>(
+            &graph.calculations,
+            &graph.constants,
+            &graph.rotations,
+            graph.num_intermediates,
+        );
+    
+    // Convert challenges to ScalarField
+    let icicle_challenges = crate::icicle::icicle_scalars_from_c_scalars::<Bn254Scalar>(bn254_challenges);
+    
+    // Call GPU kernel
+    match crate::icicle::evaluate_expression_gpu_raw(
+        &fixed_ptrs,
+        &advice_ptrs,
+        &instance_ptrs,
+        &calc_types,
+        &targets,
+        &val_types,
+        &val_indices,
+        &constants,
+        &icicle_challenges,
+        &rotations,
         size,
+        fixed.len(),
+        advice.len(),
+        instance.len(),
+        num_intermediates,
         rot_scale,
-        bn254_fixed,
-        bn254_advice,
-        bn254_instance,
-        bn254_challenges,
         &stream,
     ) {
-        Ok(bn254_result) => {
+        Ok(scalar_result) => {
+            // Convert ScalarField back to Bn254Scalar
+            let bn254_result: Vec<Bn254Scalar> = scalar_result.iter().map(|s| {
+                let s_ref: &Bn254Scalar = unsafe { std::mem::transmute(s) };
+                *s_ref
+            }).collect();
             // SAFETY: Transmute result back to F
             let result: Vec<F> = unsafe {
                 std::mem::transmute(bn254_result)
