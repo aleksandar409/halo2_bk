@@ -549,9 +549,9 @@ impl<C: CurveAffine> Evaluator<C> {
                         log::info!("evaluate_h permutation position 4");
                         let mut column_indices = Vec::new();
                         log::info!("evaluate_h permutation position 5");
-                        let i = 0;
+                        let mut i = 0;
                         for columns_chunk in p.columns.chunks(chunk_len) {
-                            let j = 0;
+                            let mut j = 0;
                             for &column in columns_chunk {
                                 match column.column_type() {
                                     Any::Fixed => {
