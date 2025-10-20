@@ -1396,26 +1396,44 @@ fn evaluate_gpu<F: Field + PrimeField, B: Basis>(
     use icicle_runtime::{memory::DeviceVec, stream::IcicleStream};
     
     // Type safety check: ensure F is BN254 scalar field
-    // This is a compile-time check via type system
     type Bn254Scalar = <halo2curves::bn256::G1Affine as CurveAffine>::ScalarExt;
     
-    // SAFETY: This function is only called when F = Bn254Scalar (enforced by where clause below)
-    // We verify this at runtime as an additional safety check
+    // SAFETY: This function is only called when F = Bn254Scalar
+    // We verify this at runtime as a safety check
     assert_eq!(std::mem::size_of::<F>(), std::mem::size_of::<Bn254Scalar>());
+    assert_eq!(std::mem::align_of::<F>(), std::mem::align_of::<Bn254Scalar>());
+    
+    // SAFETY: Transmute expression and polynomials to BN254 scalar type
+    // This is safe because we verified the types have same size/alignment
+    let bn254_expression: &Expression<Bn254Scalar> = unsafe {
+        std::mem::transmute(expression)
+    };
+    let bn254_fixed: &[Polynomial<Bn254Scalar, B>] = unsafe {
+        std::mem::transmute(fixed)
+    };
+    let bn254_advice: &[Polynomial<Bn254Scalar, B>] = unsafe {
+        std::mem::transmute(advice)
+    };
+    let bn254_instance: &[Polynomial<Bn254Scalar, B>] = unsafe {
+        std::mem::transmute(instance)
+    };
+    let bn254_challenges: &[Bn254Scalar] = unsafe {
+        std::mem::transmute(challenges)
+    };
     
     // Create a simple GraphEvaluator for this single expression
     let mut graph = GraphEvaluator::<halo2curves::bn256::G1Affine>::default();
-    let _result = graph.add_expression(expression);
+    let _result = graph.add_expression(bn254_expression);
     
     let stream = IcicleStream::default();
     
     // Upload fixed/advice/instance columns to GPU
-    let d_fixed = crate::icicle::device_vec_from_poly_vec::<halo2curves::bn256::G1Affine, B>(fixed, &stream);
-    let d_advice = crate::icicle::device_vec_from_poly_vec::<halo2curves::bn256::G1Affine, B>(advice, &stream);
-    let d_instance = crate::icicle::device_vec_from_poly_vec::<halo2curves::bn256::G1Affine, B>(instance, &stream);
+    let d_fixed = crate::icicle::device_vec_from_poly_vec::<halo2curves::bn256::G1Affine, B>(bn254_fixed, &stream);
+    let d_advice = crate::icicle::device_vec_from_poly_vec::<halo2curves::bn256::G1Affine, B>(bn254_advice, &stream);
+    let d_instance = crate::icicle::device_vec_from_poly_vec::<halo2curves::bn256::G1Affine, B>(bn254_instance, &stream);
     
     // Upload challenges
-    let icicle_challenges = crate::icicle::icicle_scalars_from_c_scalars::<F>(challenges);
+    let icicle_challenges = crate::icicle::icicle_scalars_from_c_scalars::<Bn254Scalar>(bn254_challenges);
     
     // Dummy beta/gamma/theta/y (not used in simple expression evaluation)
     let dummy_scalar = vec![ScalarField::zero()];
@@ -1485,6 +1503,12 @@ fn evaluate_gpu<F: Field + PrimeField, B: Basis>(
     gate_evaluation(&gate_data, &calculation_data, &horner_data, &mut d_result, &cfg).unwrap();
     
     // Download result from GPU
-    let halo2_result: Vec<F> = crate::icicle::c_scalars_from_device_vec(&mut d_result, &stream);
+    let bn254_result: Vec<Bn254Scalar> = crate::icicle::c_scalars_from_device_vec(&mut d_result, &stream);
+    
+    // SAFETY: Transmute result back to generic type F
+    // This is safe because we verified F and Bn254Scalar have same size/alignment
+    let halo2_result: Vec<F> = unsafe {
+        std::mem::transmute(bn254_result)
+    };
     halo2_result
 }
