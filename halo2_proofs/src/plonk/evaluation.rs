@@ -1334,19 +1334,53 @@ pub fn evaluate<F: Field, B: Basis>(
     challenges: &[F],
 ) -> Vec<F> {
     // Use GPU acceleration for larger domains (threshold: 2^20 points)
-    let use_gpu = std::env::var("USE_GPU").is_ok() && size >= (1 << 20);
+    let use_gpu = std::env::var("USE_GPU_EXPR").is_ok() && size >= (1 << 20);
+    let debug_compare = std::env::var("DEBUG_EXPR").is_ok();
     
     if use_gpu {
-        log::info!("Using GPU path");
+        log::info!("Using GPU path for expression eval (size={})", size);
         // Try GPU path - only works for BN254 currently
-        if let Some(result) = try_evaluate_gpu(expression, size, rot_scale, fixed, advice, instance, challenges) {
-            return result;
+        if let Some(gpu_result) = try_evaluate_gpu(expression, size, rot_scale, fixed, advice, instance, challenges) {
+            if debug_compare {
+                log::info!("=== DEBUG: Running CPU for comparison ===");
+                let cpu_result = evaluate_cpu(expression, size, rot_scale, fixed, advice, instance, challenges);
+                
+                // Compare first 5 values
+                for i in 0..5.min(size) {
+                    let gpu_repr = gpu_result[i].to_repr();
+                    let cpu_repr = cpu_result[i].to_repr();
+                    let gpu_bytes = gpu_repr.as_ref();
+                    let cpu_bytes = cpu_repr.as_ref();
+                    log::info!("EXPR[{}]: GPU[0]={}, CPU[0]={}", 
+                               i,
+                               u32::from_le_bytes([gpu_bytes[0], gpu_bytes[1], gpu_bytes[2], gpu_bytes[3]]),
+                               u32::from_le_bytes([cpu_bytes[0], cpu_bytes[1], cpu_bytes[2], cpu_bytes[3]]));
+                }
+                log::info!("=== DEBUG: Comparison complete ===");
+            }
+            return gpu_result;
         }
         // Fallback to CPU if GPU fails or wrong field type
+        log::warn!("GPU expression eval failed, falling back to CPU");
     }
     
     // CPU path
-    log::info!("Using CPU path");
+    if !use_gpu {
+        log::info!("Using CPU path for expression eval (size={})", size);
+    }
+    evaluate_cpu(expression, size, rot_scale, fixed, advice, instance, challenges)
+}
+
+/// CPU evaluation helper
+fn evaluate_cpu<F: Field, B: Basis>(
+    expression: &Expression<F>,
+    size: usize,
+    rot_scale: i32,
+    fixed: &[Polynomial<F, B>],
+    advice: &[Polynomial<F, B>],
+    instance: &[Polynomial<F, B>],
+    challenges: &[F],
+) -> Vec<F> {
     let mut values = vec![F::ZERO; size];
     let isize = size as i32;
     parallelize(&mut values, |values, start| {

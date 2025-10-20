@@ -650,6 +650,21 @@ pub fn evaluate_expression_gpu_raw(
     use icicle_core::expression_eval::{ExpressionEvalData, ExpressionEvalConfig, expression_evaluation};
     use icicle_runtime::stream::IcicleStreamHandle;
     
+    log::info!("GPU expr eval: domain_size={}, num_calcs={}, num_intermediates={}", 
+               domain_size, calc_types.len(), num_intermediates);
+    
+    // Safety checks to prevent huge allocations
+    if domain_size > (1 << 30) {
+        log::error!("Domain size too large: {}", domain_size);
+        return Err("Domain size overflow".to_string());
+    }
+    if calc_types.len() > 10000 {
+        log::error!("Too many calculations: {}", calc_types.len());
+        return Err("Too many calculations".to_string());
+    }
+    
+    log::info!("GPU expr eval: Uploading calculation data...");
+    
     // Upload calculation data to GPU
     let d_calc_types = {
         let mut d = DeviceVec::device_malloc(calc_types.len()).unwrap();
@@ -699,6 +714,8 @@ pub fn evaluate_expression_gpu_raw(
     // Create result buffer
     let mut d_results = DeviceVec::device_malloc(domain_size).unwrap();
     
+    log::info!("GPU expr eval: Creating eval_data structure...");
+    
     // Create ExpressionEvalData
     let eval_data = unsafe {
         ExpressionEvalData::new(
@@ -731,16 +748,23 @@ pub fn evaluate_expression_gpu_raw(
     config.is_data_on_device = true;
     config.is_async = false;
     
-    expression_evaluation(
-        &eval_data,
-        &config,
-        &mut d_results,
-    ).map_err(|e| format!("Expression evaluation failed: {:?}", e))?;
+    log::info!("GPU expr eval: Calling expression_evaluation kernel...");
+    
+    match expression_evaluation(&eval_data, &config, &mut d_results) {
+        Ok(_) => log::info!("GPU expr eval: Kernel completed successfully"),
+        Err(e) => {
+            log::error!("Expression evaluation GPU kernel failed: error code");
+            return Err("GPU kernel failed".to_string());
+        }
+    }
+    
+    log::info!("GPU expr eval: Downloading results...");
     
     // Download results
     let mut results_host = vec![ScalarField::zero(); domain_size];
     let h_slice = HostSlice::from_mut_slice(&mut results_host);
     d_results.copy_to_host(h_slice).unwrap();
     
+    log::info!("GPU expr eval: Complete!");
     Ok(results_host)
 }
