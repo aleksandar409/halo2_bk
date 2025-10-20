@@ -608,6 +608,7 @@ impl<C: CurveAffine> Evaluator<C> {
                             &gamma,
                             &y,
                             &delta_start,
+                            &C::Scalar::DELTA,
                             &extended_omega,
                             &mut d_values,
                             chunk_len,
@@ -636,45 +637,45 @@ impl<C: CurveAffine> Evaluator<C> {
                             
                             // Run CPU version
                             let last_rotation = Rotation(-((blinding_factors + 1) as i32));
-                            let first_set = sets.first().unwrap();
-                            let last_set = sets.last().unwrap();
+                    let first_set = sets.first().unwrap();
+                    let last_set = sets.last().unwrap();
 
-                            // Permutation constraints
-                            parallelize(&mut values, |values, start| {
-                                let mut beta_term = extended_omega.pow_vartime([start as u64, 0, 0, 0]);
-                                for (i, value) in values.iter_mut().enumerate() {
-                                    let idx = start + i;
-                                    let r_next = get_rotation_idx(idx, 1, rot_scale, isize);
-                                    let r_last = get_rotation_idx(idx, last_rotation.0, rot_scale, isize);
+                    // Permutation constraints
+                    parallelize(&mut values, |values, start| {
+                        let mut beta_term = extended_omega.pow_vartime([start as u64, 0, 0, 0]);
+                        for (i, value) in values.iter_mut().enumerate() {
+                            let idx = start + i;
+                            let r_next = get_rotation_idx(idx, 1, rot_scale, isize);
+                            let r_last = get_rotation_idx(idx, last_rotation.0, rot_scale, isize);
 
-                                    // Enforce only for the first set.
-                                    // l_0(X) * (1 - z_0(X)) = 0
+                            // Enforce only for the first set.
+                            // l_0(X) * (1 - z_0(X)) = 0
+                            *value = *value * y
+                                + ((one - first_set.permutation_product_coset[idx]) * l0[idx]);
+                            // Enforce only for the last set.
+                            // l_last(X) * (z_l(X)^2 - z_l(X)) = 0
+                            *value = *value * y
+                                + ((last_set.permutation_product_coset[idx]
+                                    * last_set.permutation_product_coset[idx]
+                                    - last_set.permutation_product_coset[idx])
+                                    * l_last[idx]);
+                            // Except for the first set, enforce.
+                            // l_0(X) * (z_i(X) - z_{i-1}(\omega^(last) X)) = 0
+                            for (set_idx, set) in sets.iter().enumerate() {
+                                if set_idx != 0 {
                                     *value = *value * y
-                                        + ((one - first_set.permutation_product_coset[idx]) * l0[idx]);
-                                    // Enforce only for the last set.
-                                    // l_last(X) * (z_l(X)^2 - z_l(X)) = 0
-                                    *value = *value * y
-                                        + ((last_set.permutation_product_coset[idx]
-                                            * last_set.permutation_product_coset[idx]
-                                            - last_set.permutation_product_coset[idx])
-                                            * l_last[idx]);
-                                    // Except for the first set, enforce.
-                                    // l_0(X) * (z_i(X) - z_{i-1}(\omega^(last) X)) = 0
-                                    for (set_idx, set) in sets.iter().enumerate() {
-                                        if set_idx != 0 {
-                                            *value = *value * y
-                                                + ((set.permutation_product_coset[idx]
-                                                    - permutation.sets[set_idx - 1].permutation_product_coset
-                                                        [r_last])
-                                                    * l0[idx]);
-                                        }
-                                    }
-                                    // And for all the sets we enforce:
-                                    // (1 - (l_last(X) + l_blind(X))) * (
-                                    //   z_i(\omega X) \prod_j (p(X) + \beta s_j(X) + \gamma)
-                                    // - z_i(X) \prod_j (p(X) + \delta^j \beta X + \gamma)
-                                    // )
-                                let mut current_delta = delta_start * beta_term;
+                                        + ((set.permutation_product_coset[idx]
+                                            - permutation.sets[set_idx - 1].permutation_product_coset
+                                                [r_last])
+                                            * l0[idx]);
+                                }
+                            }
+                            // And for all the sets we enforce:
+                            // (1 - (l_last(X) + l_blind(X))) * (
+                            //   z_i(\omega X) \prod_j (p(X) + \beta s_j(X) + \gamma)
+                            // - z_i(X) \prod_j (p(X) + \delta^j \beta X + \gamma)
+                            // )
+                            let mut current_delta = delta_start * beta_term;
                                 
                                 // Debug: Log intermediate values for idx=0
                                 if idx == 0 {
@@ -688,48 +689,48 @@ impl<C: CurveAffine> Evaluator<C> {
                                 }
                                 
                                     for (set_idx_loop, ((set, columns), cosets)) in sets
-                                    .iter()
-                                    .zip(p.columns.chunks(chunk_len))
-                                    .zip(pk.permutation.cosets.chunks(chunk_len))
+                                .iter()
+                                .zip(p.columns.chunks(chunk_len))
+                                .zip(pk.permutation.cosets.chunks(chunk_len))
                                         .enumerate()
-                                {
-                                        let mut left = set.permutation_product_coset[r_next];
+                            {
+                                let mut left = set.permutation_product_coset[r_next];
                                         let mut col_count_left = 0;
-                                    for (values, permutation) in columns
-                                        .iter()
-                                        .map(|&column| match column.column_type() {
-                                            Any::Advice(_) => &advice[column.index()],
-                                            Any::Fixed => &fixed[column.index()],
-                                            Any::Instance => &instance[column.index()],
-                                        })
-                                        .zip(cosets.iter())
-                                    {
-                                        left *= values[idx] + beta * permutation[idx] + gamma;
-                                            col_count_left += 1;
-                                    }
-
-                                    let mut right = set.permutation_product_coset[idx];
-                                        let mut col_count_right = 0;
-                                    for values in columns.iter().map(|&column| match column.column_type() {
+                                for (values, permutation) in columns
+                                    .iter()
+                                    .map(|&column| match column.column_type() {
                                         Any::Advice(_) => &advice[column.index()],
                                         Any::Fixed => &fixed[column.index()],
                                         Any::Instance => &instance[column.index()],
-                                    }) {
-                                        right *= values[idx] + current_delta + gamma;
-                                        current_delta *= &C::Scalar::DELTA;
+                                    })
+                                    .zip(cosets.iter())
+                                {
+                                    left *= values[idx] + beta * permutation[idx] + gamma;
+                                            col_count_left += 1;
+                                }
+
+                                let mut right = set.permutation_product_coset[idx];
+                                        let mut col_count_right = 0;
+                                for values in columns.iter().map(|&column| match column.column_type() {
+                                    Any::Advice(_) => &advice[column.index()],
+                                    Any::Fixed => &fixed[column.index()],
+                                    Any::Instance => &instance[column.index()],
+                                }) {
+                                    right *= values[idx] + current_delta + gamma;
+                                    current_delta *= &C::Scalar::DELTA;
                                             col_count_right += 1;
                                         }
                                         
                                         if idx == 0 && set_idx_loop == 0 {
                                             log::info!("CPU: set={}, columns.len={}, cosets.len={}, left_iters={}, right_iters={}", 
                                                        set_idx_loop, columns.len(), cosets.len(), col_count_left, col_count_right);
-                                    }
+                                }
 
-                                    *value = *value * y + ((left - right) * l_active_row[idx]);
-                                }
-                                    beta_term *= &extended_omega;
-                                }
-                            });
+                                *value = *value * y + ((left - right) * l_active_row[idx]);
+                            }
+                            beta_term *= &extended_omega;
+                        }
+                    });
                             
                             log::info!("=== DEBUG: CPU vs GPU comparison complete ===");
                         }

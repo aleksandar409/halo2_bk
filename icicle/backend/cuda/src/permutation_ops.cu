@@ -72,6 +72,7 @@ __global__ void permutation_constraint_kernel(
     const S* gamma,
     const S* y,
     const S* delta_start,
+    const S* delta_const,
     const S* extended_omega,
     S* values,
     uint32_t extended_len,
@@ -92,6 +93,7 @@ __global__ void permutation_constraint_kernel(
     S gamma_val = *gamma;
     S y_val = *y;
     S delta_start_val = *delta_start;
+    S delta_const_val = *delta_const;
     S omega_val = *extended_omega;
     S one = S::one();
     
@@ -134,8 +136,8 @@ __global__ void permutation_constraint_kernel(
     
     S beta_term = omega_power;  // Just omega^idx, like CPU
     
-    // DELTA constant for BN254 = 0x09 (multiplicative subgroup generator)
-    S delta_const = S::from(9);
+    // Use the DELTA constant passed from Rust (matches Halo2's DELTA)
+    S delta_const = delta_const_val;
     
     // Initialize current_delta ONCE per index (not per set!)
     // This matches CPU: let mut current_delta = delta_start * beta_term;
@@ -237,6 +239,7 @@ cudaError_t permutation_evaluation_cuda(
     const S* d_gamma,
     const S* d_y,
     const S* d_delta_start,
+    const S* d_delta_const,
     const S* d_extended_omega,
     S* d_values,
     uint32_t extended_len,
@@ -298,8 +301,8 @@ template cudaError_t permutation_evaluation_cuda<scalar_t>(
     const scalar_t* const*,
     const scalar_t*, const scalar_t*, const scalar_t*,
     const int*, const int*,
+    const scalar_t*,     const scalar_t*, const scalar_t*,
     const scalar_t*, const scalar_t*, const scalar_t*,
-    const scalar_t*, const scalar_t*,
     scalar_t*,
     uint32_t, uint32_t, uint32_t, uint32_t,
     uint32_t, uint32_t, uint32_t,
@@ -345,6 +348,7 @@ namespace icicle {
         perm_data.gamma,
         perm_data.y,
         perm_data.delta_start,
+        perm_data.delta_const,
         perm_data.extended_omega,
         results,
         perm_data.extended_len,

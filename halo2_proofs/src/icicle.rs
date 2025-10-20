@@ -519,6 +519,7 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
     gamma: &C::Scalar,
     y: &C::Scalar,
     delta_start: &C::Scalar,
+    delta_const: &C::Scalar,
     extended_omega: &C::Scalar,
     values: &mut DeviceVec<ScalarField>,
     chunk_len: usize,
@@ -537,6 +538,7 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
     let d_gamma = device_vec_from_c_scalars(&[*gamma], stream);
     let d_y = device_vec_from_c_scalars(&[*y], stream);
     let d_delta_start = device_vec_from_c_scalars(&[*delta_start], stream);
+    let d_delta_const = device_vec_from_c_scalars(&[*delta_const], stream);
     let d_extended_omega = device_vec_from_c_scalars(&[*extended_omega], stream);
     
     // Upload column metadata
@@ -596,6 +598,7 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
             d_gamma.as_ptr() as *const ScalarField,
             d_y.as_ptr() as *const ScalarField,
             d_delta_start.as_ptr() as *const ScalarField,
+            d_delta_const.as_ptr() as *const ScalarField,
             d_extended_omega.as_ptr() as *const ScalarField,
             values.len() as u32,
             permutation_products.len() as u32,
