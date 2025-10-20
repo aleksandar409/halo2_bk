@@ -640,9 +640,18 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
         values,
     ).map_err(|e| format!("Permutation evaluation failed: {:?}", e));
     log::info!("evaluate_permutation_constraints_gpu position 18-------");
-    // Synchronize stream to ensure all GPU operations complete
-    stream.synchronize().map_err(|e| format!("Stream sync failed: {:?}", e))?;
-    log::info!("evaluate_permutation_constraints_gpu position 19");
+    
+    // Only synchronize if stream is non-null (not default stream)
+    if !stream.is_null() {
+        stream.synchronize().map_err(|e| format!("Stream sync failed: {:?}", e))?;
+        log::info!("evaluate_permutation_constraints_gpu position 19 - stream synchronized");
+    } else {
+        log::info!("evaluate_permutation_constraints_gpu position 19 - skipped sync (default stream)");
+    }
+    
+    log_device_state("After permutation FFI call");
+    log::info!("evaluate_permutation_constraints_gpu position 20 - about to return");
+    
     // Let Rust's RAII handle DeviceVec cleanup
     // Objects will be dropped in reverse order of declaration, ensuring stream is still valid
     
