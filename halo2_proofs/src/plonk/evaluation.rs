@@ -1333,6 +1333,7 @@ pub fn evaluate<F: Field, B: Basis>(
     instance: &[Polynomial<F, B>],
     challenges: &[F],
 ) -> Vec<F> {
+    let start = std::time::Instant::now();
     let mut values = vec![F::ZERO; size];
     let isize = size as i32;
     parallelize(&mut values, |values, start| {
@@ -1361,5 +1362,6 @@ pub fn evaluate<F: Field, B: Basis>(
             );
         }
     });
+    log::info!("------------ evaluate ------------ time: {:?}", start.elapsed());
     values
 }
