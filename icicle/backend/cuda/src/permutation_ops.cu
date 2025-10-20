@@ -137,7 +137,6 @@ __global__ void permutation_constraint_kernel(
     S beta_term = omega_power;  // Just omega^idx, like CPU
     
     // Use the DELTA constant passed from Rust (matches Halo2's DELTA)
-    S delta_const = delta_const_val;
     
     // Initialize current_delta ONCE per index (not per set!)
     // This matches CPU: let mut current_delta = delta_start * beta_term;
@@ -204,7 +203,7 @@ __global__ void permutation_constraint_kernel(
             right = right * term;
             // IMPORTANT: Accumulate current_delta across ALL columns in ALL sets
             // This matches CPU: current_delta *= &C::Scalar::DELTA;
-            current_delta = current_delta * delta_const;
+            current_delta = current_delta * delta_const_val;
             col_count_right++;
         }
         
@@ -275,6 +274,7 @@ cudaError_t permutation_evaluation_cuda(
         d_gamma,
         d_y,
         d_delta_start,
+        d_delta_const,
         d_extended_omega,
         d_values,
         extended_len,
