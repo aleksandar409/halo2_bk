@@ -1,0 +1,199 @@
+RUST_BACKTRACE=full ./ezkl_eval_per_fix_mem_2 prove --witness witness.json --compiled-circuit model.compiled --pk
+-path pk.key --proof-path proof.json
+[*] [2025-10-20 00:35:13:557, ezkl::execute] - Running with ICICLE GPU
+[INFO] ICICLE backend loaded from $ICICLE_BACKEND_INSTALL_DIR=/workspace/halo2/icicle/build
+Setting device CUDA
+[*] [2025-10-20 00:35:13:929, ezkl::execute] - GPU warmed :)
+[W] [2025-10-20 00:35:13:932, ezkl] - Artifact version is 0.0.0, skipping version check
+[*] [2025-10-20 00:35:13:932, ezkl::execute] - timing: witness_load=3.003651ms
+[*] [2025-10-20 00:35:13:932, ezkl::graph] - Starting GraphCircuit::load for path: model.compiled
+[*] [2025-10-20 00:35:13:932, ezkl::graph] - Opening file: model.compiled
+[*] [2025-10-20 00:35:13:932, ezkl::graph] - File size: 94694 bytes
+[*] [2025-10-20 00:35:13:932, ezkl::graph] - Created BufReader with capacity: 8000
+[*] [2025-10-20 00:35:13:932, ezkl::graph] - Starting bincode deserialization...
+[*] [2025-10-20 00:35:13:933, ezkl::graph] - Bincode deserialization completed successfully
+[*] [2025-10-20 00:35:13:933, ezkl::graph] - Checking version compatibility. Artifact version: 22.0.1
+[W] [2025-10-20 00:35:13:933, ezkl] - Compiled source version is not guaranteed to match artifact version
+[*] [2025-10-20 00:35:13:933, ezkl::graph] - Version check completed
+[*] [2025-10-20 00:35:13:933, ezkl::graph] - GraphCircuit::load completed successfully
+[*] [2025-10-20 00:35:13:933, ezkl::graph] - Loaded circuit with 22.0.1 settings and witness data
+[*] [2025-10-20 00:35:17:274, ezkl::pfsys] - loaded proving key in 3.339240202s
+[*] [2025-10-20 00:35:17:274, ezkl::execute] - [CLI PROVE] Loading SRS: srs_path=None, logrows=21, commitment=KZG, strategy=Single, transcript=EVM
+[*] [2025-10-20 00:35:17:274, ezkl::execute] - [SRS] Resolved SRS path: "/root/.ezkl/srs/kzg21.srs" (logrows=21, commitment=KZG)
+[*] [2025-10-20 00:35:17:608, ezkl::execute] - [SRS] Loaded SRS: k=21, n=2097152
+[*] [2025-10-20 00:35:17:609, ezkl::execute] - [CLI PROVE] SRS loaded successfully: k=21, n=2097152
+[*] [2025-10-20 00:35:17:609, ezkl::execute] - [CLI PROVE] PK vk: num_instance_columns=1
+[*] [2025-10-20 00:35:17:609, ezkl::execute] - [CLI PROVE] Circuit settings: logrows=21, commitment=Some(KZG)
+[*] [2025-10-20 00:35:17:609, ezkl::execute] - [CLI PROVE] Circuit input_visibility: Public
+[*] [2025-10-20 00:35:17:609, ezkl::execute] - [CLI PROVE] Circuit output_visibility: Public
+[*] [2025-10-20 00:35:17:609, ezkl::execute] - [CLI PROVE] Circuit param_visibility: Fixed
+[E] [2025-10-20 00:35:17:609, ezkl::graph] - num_blinding_factors not set
+[W] [2025-10-20 00:35:17:609, ezkl::graph] - using default available_col_size
+[*] [2025-10-20 00:35:17:609, ezkl::execute] - [CLI PROVE] Circuit available_col_size: 2097146
+[*] [2025-10-20 00:35:17:609, ezkl::execute] - [CLI PROVE] Circuit module_requires_fixed: false
+[*] [2025-10-20 00:35:17:609, ezkl::execute] - [CLI PROVE] Circuit requires_dynamic_lookup: false
+[*] [2025-10-20 00:35:17:609, ezkl::execute] - [CLI PROVE] Circuit requires_shuffle: false
+[*] [2025-10-20 00:35:17:609, ezkl::execute] - [CLI PROVE] Circuit module_requires_polycommit: false
+[*] [2025-10-20 00:35:17:609, ezkl::pfsys] - proof started...
+[*] [2025-10-20 00:35:17:609, halo2_proofs::plonk::prover] - instances check took 280ns
+[*] [2025-10-20 00:35:17:609, halo2_proofs::plonk::prover] - Hashing verification key: 670ns
+[*] [2025-10-20 00:35:17:609, halo2_proofs::plonk::prover] - config took 61.7µs
+[*] [2025-10-20 00:35:17:609, halo2_proofs::plonk::prover] - instance single took 30ns
+[*] [2025-10-20 00:35:17:626, halo2_proofs::plonk::prover] - instance single took 17.358504ms
+[*] [2025-10-20 00:35:17:626, halo2_proofs::plonk::prover] - witness collection took 20ns
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[*] [2025-10-20 00:35:20:190, halo2_proofs::plonk::prover] - advice collection took 2.563677309s
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[*] [2025-10-20 00:35:20:953, halo2_proofs::plonk::prover] - lookups collection took 762.905603ms
+[*] [2025-10-20 00:35:20:953, halo2_proofs::plonk::prover] - beta and gamma collection took 8.75µs
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[*] [2025-10-20 00:35:22:214, halo2_proofs::plonk::prover] - permutations collection took 1.261428056s
+[*] [2025-10-20 00:35:22:214, halo2_proofs::plonk::prover] - permutations count: 1
+[*] [2025-10-20 00:35:22:214, halo2_proofs::plonk::prover] - commit lookups took 7.02µs
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[*] [2025-10-20 00:35:22:838, halo2_proofs::plonk::prover] - commit lookups took 623.917512ms
+[INFO] MSM auto-selected c=17 for size=2097152 (formula: ceil(log2(2097152))-4)
+[INFO] final cvalue : c=17
+
+[*] [2025-10-20 00:35:22:901, halo2_proofs::plonk::prover] - y collection took 62.78374ms
+[*] [2025-10-20 00:35:22:968, halo2_proofs::plonk::prover] - h collection took 66.908435ms
+[*] [2025-10-20 00:35:22:978, halo2_proofs::plonk::evaluation] - evaluate_h create instance stream time 1 : 46.58µs
+[*] [2025-10-20 00:35:22:978, halo2_proofs::plonk::evaluation] - evaluate_h create advice stream time 3 : 48.86µs
+[*] [2025-10-20 00:35:23:190, halo2_proofs::plonk::evaluation] - evaluate_h destroy instance stream time 2 : 51.6758ms
+[*] [2025-10-20 00:35:23:342, halo2_proofs::plonk::evaluation] - evaluate_h destroy advice stream time 4 : 38.731µs
+[*] [2025-10-20 00:35:23:342, halo2_proofs::plonk::evaluation] - evaluate_h advice and instance time 1 : 363.63269ms
+[*] [2025-10-20 00:35:23:449, halo2_proofs::plonk::evaluation] - evaluate_h advice and instance time 2 : 107.390192ms
+[*] [2025-10-20 00:35:23:449, halo2_proofs::plonk::evaluation] - evaluate_h advice and instance time 3 : 510ns
+[*] [2025-10-20 00:35:23:449, halo2_proofs::plonk::evaluation] - evaluate_h advice and instance time 4 : 270ns
+[*] [2025-10-20 00:35:23:495, halo2_proofs::plonk::evaluation] - evaluate_h gate evaluation time 1 : 45.244716ms
+[*] [2025-10-20 00:35:23:510, halo2_proofs::plonk::evaluation] - evaluate_h advice and instance time 5 : 60.936564ms
+[*] [2025-10-20 00:35:23:510, halo2_proofs::plonk::evaluation] - Using GPU-accelerated permutation constraints
+
+thread 'main' panicked at /root/.cargo/git/checkouts/micicle-1e5927e334d89784/da8924b/wrappers/rust/icicle-runtime/src/memory.rs:407:17:
+releasing memory failed due to invalid active device
+stack backtrace:
+   0:     0x555624f36bcf - <std::sys::backtrace::BacktraceLock::print::DisplayBacktrace as core::fmt::Display>::fmt::h81a025b838a799af
+   1:     0x555624b149a3 - core::fmt::write::hd3823ab55c7d999c
+   2:     0x555624f36022 - std::io::Write::write_fmt::h5e6af3943896250f
+   3:     0x555624f36a33 - std::sys::backtrace::BacktraceLock::print::hf5bb184f356adeed
+   4:     0x555624f35c3c - std::panicking::rust_panic_with_hook::ha716adeeb3fcca6d
+   5:     0x555624f6a225 - std::panicking::begin_panic_handler::{{closure}}::h1a2f8c3dcc1543d6
+   6:     0x555624f6a1b9 - std::sys::backtrace::__rust_end_short_backtrace::h33709dffbf2643d4
+   7:     0x555624f6a7ac - rust_begin_unwind
+   8:     0x555624b137cf - core::panicking::panic_fmt::h1c1b7a684237cdad
+   9:     0x555624b8fa3e - halo2_proofs::plonk::evaluation::Evaluator<C>::evaluate_h::h9105af34d0ee9e76
+  10:     0x555624dd696b - halo2_proofs::plonk::prover::create_proof::h48a0834f90770594
+  11:     0x555624b6ba65 - ezkl::pfsys::create_proof_circuit::h19117246ebf92244
+  12:     0x555624b51f6d - ezkl::execute::prove::h067b57a92218ffd7
+  13:     0x5556249696e7 - ezkl::execute::run::{{closure}}::hc8422d38560fbf55
+  14:     0x555624a67fcd - ezkl::main::{{closure}}::h26dd7a1fb51ed6a3
+  15:     0x555624a62e28 - ezkl::main::hd85a95407bcd59ce
+  16:     0x5556248a2653 - std::sys::backtrace::__rust_begin_short_backtrace::hc3f9caf07c3cbe4f
+  17:     0x555624a6c653 - main
+  18:     0x7fb4b71c91ca - <unknown>
+  19:     0x7fb4b71c928b - __libc_start_main
+  20:     0x5556247b98f5 - _start
+  21:                0x0 - <unknown>
+
+thread 'main' panicked at /root/.cargo/git/checkouts/micicle-1e5927e334d89784/da8924b/wrappers/rust/icicle-runtime/src/memory.rs:407:17:
+releasing memory failed due to invalid active device
+stack backtrace:
+   0:     0x555624f36bcf - <std::sys::backtrace::BacktraceLock::print::DisplayBacktrace as core::fmt::Display>::fmt::h81a025b838a799af
+   1:     0x555624b149a3 - core::fmt::write::hd3823ab55c7d999c
+   2:     0x555624f36022 - std::io::Write::write_fmt::h5e6af3943896250f
+   3:     0x555624f36a33 - std::sys::backtrace::BacktraceLock::print::hf5bb184f356adeed
+   4:     0x555624f35c3c - std::panicking::rust_panic_with_hook::ha716adeeb3fcca6d
+   5:     0x555624f6a225 - std::panicking::begin_panic_handler::{{closure}}::h1a2f8c3dcc1543d6
+   6:     0x555624f6a1b9 - std::sys::backtrace::__rust_end_short_backtrace::h33709dffbf2643d4
+   7:     0x555624f6a7ac - rust_begin_unwind
+   8:     0x555624b137cf - core::panicking::panic_fmt::h1c1b7a684237cdad
+   9:     0x555624b6772f - core::ptr::drop_in_place<icicle_runtime::memory::DeviceVec<icicle_core::curve::Affine<icicle_bn254::curve::CurveCfg>>>::h834657d6298085fb
+  10:     0x555624b8ff5e - halo2_proofs::plonk::evaluation::Evaluator<C>::evaluate_h::h9105af34d0ee9e76
+  11:     0x555624dd696b - halo2_proofs::plonk::prover::create_proof::h48a0834f90770594
+  12:     0x555624b6ba65 - ezkl::pfsys::create_proof_circuit::h19117246ebf92244
+  13:     0x555624b51f6d - ezkl::execute::prove::h067b57a92218ffd7
+  14:     0x5556249696e7 - ezkl::execute::run::{{closure}}::hc8422d38560fbf55
+  15:     0x555624a67fcd - ezkl::main::{{closure}}::h26dd7a1fb51ed6a3
+  16:     0x555624a62e28 - ezkl::main::hd85a95407bcd59ce
+  17:     0x5556248a2653 - std::sys::backtrace::__rust_begin_short_backtrace::hc3f9caf07c3cbe4f
+  18:     0x555624a6c653 - main
+  19:     0x7fb4b71c91ca - <unknown>
+  20:     0x7fb4b71c928b - __libc_start_main
+  21:     0x5556247b98f5 - _start
+  22:                0x0 - <unknown>
+
+thread 'main' panicked at library/core/src/panicking.rs:226:5:
+panic in a destructor during cleanup
+thread caused non-unwinding panic. aborting.
+Aborted
