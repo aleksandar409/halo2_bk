@@ -634,11 +634,17 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
     config.is_data_on_device = true;
     config.is_async = true;
     log::info!("evaluate_permutation_constraints_gpu position 17");
-    let result = icicle_core::permutation_ops::permutation_evaluation(
-        &perm_data,
-        &config,
-        values,
-    ).map_err(|e| format!("Permutation evaluation failed: {:?}", e));
+    
+    // TEMPORARY: Disable GPU kernel to test if it's corrupting device state
+    log::info!("SKIPPING actual GPU kernel call for debugging");
+    let result = Ok(());
+    
+    // let result = icicle_core::permutation_ops::permutation_evaluation(
+    //     &perm_data,
+    //     &config,
+    //     values,
+    // ).map_err(|e| format!("Permutation evaluation failed: {:?}", e));
+    
     log::info!("evaluate_permutation_constraints_gpu position 18-------");
     
     // Only synchronize if stream is non-null (not default stream)
