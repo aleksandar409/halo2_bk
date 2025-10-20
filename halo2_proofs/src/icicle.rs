@@ -624,3 +624,147 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
         values,
     ).map_err(|e| format!("Permutation evaluation failed: {:?}", e))
 }
+
+/// GPU-accelerated expression evaluation on regular domain
+#[allow(clippy::too_many_arguments)]
+pub fn evaluate_expression_gpu<C: CurveAffine, B>(
+    expression: &crate::plonk::Expression<C::Scalar>,
+    domain_size: usize,
+    rot_scale: i32,
+    fixed: &[Polynomial<C::Scalar, B>],
+    advice: &[Polynomial<C::Scalar, B>],
+    instance: &[Polynomial<C::Scalar, B>],
+    challenges: &[C::Scalar],
+    stream: &IcicleStream,
+) -> Result<Vec<C::Scalar>, String> {
+    use icicle_core::expression_eval::{ExpressionEvalData, ExpressionEvalConfig, expression_evaluation};
+    use icicle_bn254::curve::ScalarField;
+    use crate::plonk::evaluation::GraphEvaluator;
+    
+    // Create GraphEvaluator to convert expression to calculation data
+    let mut graph = GraphEvaluator::<C>::default();
+    let _result = graph.add_expression(expression);
+    
+    // Upload fixed columns to GPU
+    let d_fixed_columns: Vec<DeviceVec<ScalarField>> = fixed
+        .iter()
+        .map(|poly| device_vec_from_c_scalars(poly.as_ref(), stream))
+        .collect();
+    
+    // Upload advice columns to GPU
+    let d_advice_columns: Vec<DeviceVec<ScalarField>> = advice
+        .iter()
+        .map(|poly| device_vec_from_c_scalars(poly.as_ref(), stream))
+        .collect();
+    
+    // Upload instance columns to GPU
+    let d_instance_columns: Vec<DeviceVec<ScalarField>> = instance
+        .iter()
+        .map(|poly| device_vec_from_c_scalars(poly.as_ref(), stream))
+        .collect();
+    
+    // Create column pointer arrays
+    let fixed_ptrs: Vec<*const ScalarField> = d_fixed_columns
+        .iter()
+        .map(|dv| dv.as_ptr() as *const ScalarField)
+        .collect();
+    let advice_ptrs: Vec<*const ScalarField> = d_advice_columns
+        .iter()
+        .map(|dv| dv.as_ptr() as *const ScalarField)
+        .collect();
+    let instance_ptrs: Vec<*const ScalarField> = d_instance_columns
+        .iter()
+        .map(|dv| dv.as_ptr() as *const ScalarField)
+        .collect();
+    
+    // Convert calculation data
+    let (calc_types, targets, val_types, val_indices, constants, rotations, 
+         _calc_size, num_intermediates, _horner_vt, _horner_vi, _horner_off, _horner_sz) = 
+        create_calculation_data::<C>(
+            &graph.calculations,
+            &graph.constants,
+            &graph.rotations,
+            graph.num_intermediates,
+        );
+    
+    // Upload calculation data to GPU
+    let d_calc_types = {
+        let mut d = DeviceVec::device_malloc(calc_types.len()).unwrap();
+        let h_slice = HostSlice::from_slice(&calc_types);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    let d_targets = {
+        let mut d = DeviceVec::device_malloc(targets.len()).unwrap();
+        let h_slice = HostSlice::from_slice(&targets);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    let d_val_types = {
+        let mut d = DeviceVec::device_malloc(val_types.len()).unwrap();
+        let h_slice = HostSlice::from_slice(&val_types);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    let d_val_indices = {
+        let mut d = DeviceVec::device_malloc(val_indices.len()).unwrap();
+        let h_slice = HostSlice::from_slice(&val_indices);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    let d_rotations = {
+        let mut d = DeviceVec::device_malloc(rotations.len()).unwrap();
+        let h_slice = HostSlice::from_slice(&rotations);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    
+    // Upload constants and challenges
+    let d_constants = device_vec_from_c_scalars(&constants, stream);
+    let d_challenges = device_vec_from_c_scalars(challenges, stream);
+    
+    // Create result buffer
+    let mut d_results = DeviceVec::device_malloc(domain_size).unwrap();
+    
+    // Create ExpressionEvalData
+    let eval_data = unsafe {
+        ExpressionEvalData::new(
+            fixed_ptrs.as_ptr(),
+            advice_ptrs.as_ptr(),
+            instance_ptrs.as_ptr(),
+            d_constants.as_ptr() as *const ScalarField,
+            d_challenges.as_ptr() as *const ScalarField,
+            d_rotations.as_ptr(),
+            d_calc_types.as_ptr(),
+            d_targets.as_ptr(),
+            d_val_types.as_ptr(),
+            d_val_indices.as_ptr(),
+            domain_size as u32,
+            fixed.len() as u32,
+            advice.len() as u32,
+            instance.len() as u32,
+            constants.len() as u32,
+            challenges.len() as u32,
+            rotations.len() as u32,
+            calc_types.len() as u32,
+            num_intermediates,
+            rot_scale,
+            domain_size as i32,
+        )
+    };
+    
+    let mut config = ExpressionEvalConfig::default();
+    config.stream = stream.into();
+    config.is_data_on_device = true;
+    config.is_async = false;
+    
+    expression_evaluation(
+        &eval_data,
+        &config,
+        &mut d_results,
+    ).map_err(|e| format!("Expression evaluation failed: {:?}", e))?;
+    
+    // Download results
+    let results: Vec<C::Scalar> = c_scalars_from_device_vec(&mut d_results, stream);
+    Ok(results)
+}

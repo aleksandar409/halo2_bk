@@ -1333,6 +1333,20 @@ pub fn evaluate<F: Field, B: Basis>(
     instance: &[Polynomial<F, B>],
     challenges: &[F],
 ) -> Vec<F> {
+    // Use GPU acceleration for larger domains (threshold: 2^20 points)
+    let use_gpu = std::env::var("USE_GPU").is_ok() && size >= (1 << 20);
+    
+    if use_gpu {
+        log::info!("Using GPU path");
+        // Try GPU path - only works for BN254 currently
+        if let Some(result) = try_evaluate_gpu(expression, size, rot_scale, fixed, advice, instance, challenges) {
+            return result;
+        }
+        // Fallback to CPU if GPU fails or wrong field type
+    }
+    
+    // CPU path
+    log::info!("Using CPU path");
     let mut values = vec![F::ZERO; size];
     let isize = size as i32;
     parallelize(&mut values, |values, start| {
@@ -1362,4 +1376,65 @@ pub fn evaluate<F: Field, B: Basis>(
         }
     });
     values
+}
+
+/// Try GPU evaluation - returns None if field type is not BN254 or if GPU fails
+fn try_evaluate_gpu<F: Field, B: Basis>(
+    expression: &Expression<F>,
+    size: usize,
+    rot_scale: i32,
+    fixed: &[Polynomial<F, B>],
+    advice: &[Polynomial<F, B>],
+    instance: &[Polynomial<F, B>],
+    challenges: &[F],
+) -> Option<Vec<F>> {
+    use std::any::TypeId;
+    
+    type Bn254Scalar = <halo2curves::bn256::G1Affine as CurveAffine>::ScalarExt;
+    
+    // Check if F is actually BN254 scalar field
+    if TypeId::of::<F>() != TypeId::of::<Bn254Scalar>() {
+        return None;  // Wrong field type, use CPU
+    }
+    
+    // SAFETY: Transmute to BN254 types (verified by TypeId check above)
+    let bn254_expression: &Expression<Bn254Scalar> = unsafe {
+        std::mem::transmute(expression)
+    };
+    let bn254_fixed: &[Polynomial<Bn254Scalar, B>] = unsafe {
+        std::mem::transmute(fixed)
+    };
+    let bn254_advice: &[Polynomial<Bn254Scalar, B>] = unsafe {
+        std::mem::transmute(advice)
+    };
+    let bn254_instance: &[Polynomial<Bn254Scalar, B>] = unsafe {
+        std::mem::transmute(instance)
+    };
+    let bn254_challenges: &[Bn254Scalar] = unsafe {
+        std::mem::transmute(challenges)
+    };
+    
+    // Call GPU evaluation
+    let stream = IcicleStream::default();
+    match crate::icicle::evaluate_expression_gpu::<halo2curves::bn256::G1Affine, B>(
+        bn254_expression,
+        size,
+        rot_scale,
+        bn254_fixed,
+        bn254_advice,
+        bn254_instance,
+        bn254_challenges,
+        &stream,
+    ) {
+        Ok(bn254_result) => {
+            // SAFETY: Transmute result back to F
+            let result: Vec<F> = unsafe {
+                std::mem::transmute(bn254_result)
+            };
+            Some(result)
+        }
+        Err(_e) => {
+            None  // GPU failed, fallback to CPU
+        }
+    }
 }

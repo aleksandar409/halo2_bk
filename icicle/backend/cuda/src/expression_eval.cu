@@ -1,0 +1,325 @@
+#include "expression_eval.cuh"
+#include <cooperative_groups.h>
+#include "icicle/fields/field_config.h"
+
+using namespace field_config;
+
+namespace icicle {
+namespace expression_eval {
+
+/**
+ * Get rotation index: ((idx + rot * rot_scale) % isize)
+ */
+__device__ __forceinline__
+int get_rotation_idx(int idx, int rot, int rot_scale, int isize) {
+    int result = idx + (rot * rot_scale);
+    // Modulo operation that handles negative numbers correctly
+    result = result % isize;
+    if (result < 0) result += isize;
+    return result;
+}
+
+/**
+ * Get column value with rotation
+ */
+template <typename S>
+__device__ __forceinline__
+S get_column_value_with_rotation(
+    const S* column_data,
+    int column_len,
+    int idx,
+    int rotation,
+    int rot_scale,
+    int isize
+) {
+    int rot_idx = get_rotation_idx(idx, rotation, rot_scale, isize);
+    return column_data[rot_idx];
+}
+
+/**
+ * Expression evaluation kernel for regular domain (not extended domain)
+ * 
+ * This kernel evaluates a calculation graph (from GraphEvaluator) on the regular domain.
+ * Unlike gate_evaluation which works on extended domain, this works on the prover's
+ * regular domain (Lagrange or Coefficient basis).
+ */
+template <typename S>
+__global__ void expression_eval_kernel(
+    const S* const* fixed_columns,
+    const S* const* advice_columns,
+    const S* const* instance_columns,
+    const S* constants,
+    const S* challenges,
+    const int* rotations,
+    const uint8_t* calculations,
+    const uint32_t* targets,
+    const uint8_t* value_types,
+    const uint32_t* value_indices,
+    S* results,
+    uint32_t domain_size,
+    uint32_t num_fixed,
+    uint32_t num_advice,
+    uint32_t num_instance,
+    uint32_t num_constants,
+    uint32_t num_challenges,
+    uint32_t num_rotations,
+    uint32_t num_calculations,
+    uint32_t num_intermediates,
+    int32_t rot_scale,
+    int32_t isize
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= domain_size) return;
+    
+    // Use dynamically allocated local array for intermediates (stored in local/register memory)
+    // Note: Maximum intermediates is typically < 100, so this is safe
+    S intermediates[256];  // Max intermediates allowed
+    if (num_intermediates > 256) return;  // Safety check
+    
+    // Initialize intermediates to zero
+    for (int i = 0; i < num_intermediates; i++) {
+        intermediates[i] = S::zero();
+    }
+    
+    // Cached rotation indices (use local memory)
+    int rotation_indices[64];  // Max rotations allowed
+    if (num_rotations > 64) return;  // Safety check
+    
+    for (int i = 0; i < num_rotations; i++) {
+        rotation_indices[i] = get_rotation_idx(idx, rotations[i], rot_scale, isize);
+    }
+    
+    // Execute calculations
+    for (int calc_idx = 0; calc_idx < num_calculations; calc_idx++) {
+        uint8_t calc_type = calculations[calc_idx];
+        uint32_t target = targets[calc_idx];
+        
+        // Get operand values based on value_type
+        auto get_value = [&](int operand_idx) -> S {
+            uint8_t vtype = value_types[calc_idx * 2 + operand_idx];
+            uint32_t vidx = value_indices[calc_idx * 2 + operand_idx];
+            
+            switch (vtype) {
+                case 0: // Constant
+                    return constants[vidx];
+                case 1: // Intermediate
+                    return intermediates[vidx];
+                case 2: // Fixed
+                    {
+                        uint32_t col_idx = vidx >> 16;
+                        uint32_t rot_idx = vidx & 0xFFFF;
+                        return fixed_columns[col_idx][rotation_indices[rot_idx]];
+                    }
+                case 3: // Advice
+                    {
+                        uint32_t col_idx = vidx >> 16;
+                        uint32_t rot_idx = vidx & 0xFFFF;
+                        return advice_columns[col_idx][rotation_indices[rot_idx]];
+                    }
+                case 4: // Instance
+                    {
+                        uint32_t col_idx = vidx >> 16;
+                        uint32_t rot_idx = vidx & 0xFFFF;
+                        return instance_columns[col_idx][rotation_indices[rot_idx]];
+                    }
+                case 5: // Challenge
+                    return challenges[vidx];
+                default:
+                    return S::zero();
+            }
+        };
+        
+        // Execute calculation
+        S result_value;
+        switch (calc_type) {
+            case 0: // Store
+                result_value = get_value(0);
+                break;
+            case 1: // Add
+                result_value = get_value(0) + get_value(1);
+                break;
+            case 2: // Sub
+                result_value = get_value(0) - get_value(1);
+                break;
+            case 3: // Mul
+                result_value = get_value(0) * get_value(1);
+                break;
+            case 4: // Square
+                {
+                    S val = get_value(0);
+                    result_value = val * val;
+                }
+                break;
+            case 5: // Double
+                {
+                    S val = get_value(0);
+                    result_value = val + val;
+                }
+                break;
+            case 6: // Negate
+                result_value = S::zero() - get_value(0);
+                break;
+            default:
+                result_value = S::zero();
+        }
+        
+        intermediates[target] = result_value;
+    }
+    
+    // The final result is the last intermediate value
+    if (num_calculations > 0) {
+        uint32_t final_target = targets[num_calculations - 1];
+        results[idx] = intermediates[final_target];
+    } else {
+        results[idx] = S::zero();
+    }
+}
+
+/**
+ * CUDA backend wrapper for expression evaluation
+ */
+template <typename S>
+cudaError_t expression_evaluation_cuda(
+    const S* const* d_fixed_columns,
+    const S* const* d_advice_columns,
+    const S* const* d_instance_columns,
+    const S* d_constants,
+    const S* d_challenges,
+    const int* d_rotations,
+    const uint8_t* d_calculations,
+    const uint32_t* d_targets,
+    const uint8_t* d_value_types,
+    const uint32_t* d_value_indices,
+    S* d_results,
+    uint32_t domain_size,
+    uint32_t num_fixed,
+    uint32_t num_advice,
+    uint32_t num_instance,
+    uint32_t num_constants,
+    uint32_t num_challenges,
+    uint32_t num_rotations,
+    uint32_t num_calculations,
+    uint32_t num_intermediates,
+    int32_t rot_scale,
+    int32_t isize,
+    cudaStream_t stream
+) {
+    const int block_size = 256;
+    const int num_blocks = (domain_size + block_size - 1) / block_size;
+    
+    expression_eval_kernel<S><<<num_blocks, block_size, 0, stream>>>(
+        d_fixed_columns,
+        d_advice_columns,
+        d_instance_columns,
+        d_constants,
+        d_challenges,
+        d_rotations,
+        d_calculations,
+        d_targets,
+        d_value_types,
+        d_value_indices,
+        d_results,
+        domain_size,
+        num_fixed,
+        num_advice,
+        num_instance,
+        num_constants,
+        num_challenges,
+        num_rotations,
+        num_calculations,
+        num_intermediates,
+        rot_scale,
+        isize
+    );
+    
+    return cudaGetLastError();
+}
+
+// Template instantiation for BN254 scalar field
+template cudaError_t expression_evaluation_cuda<scalar_t>(
+    const scalar_t* const*,
+    const scalar_t* const*,
+    const scalar_t* const*,
+    const scalar_t*,
+    const scalar_t*,
+    const int*,
+    const uint8_t*,
+    const uint32_t*,
+    const uint8_t*,
+    const uint32_t*,
+    scalar_t*,
+    uint32_t, uint32_t, uint32_t, uint32_t,
+    uint32_t, uint32_t, uint32_t,
+    uint32_t, uint32_t,
+    int32_t, int32_t,
+    cudaStream_t
+);
+
+} // namespace expression_eval
+
+namespace {
+  using namespace field_config;
+
+  template <typename S = scalar_t>
+  eIcicleError expression_evaluation_cuda(
+    const Device& device,
+    const ExpressionEvalData<S>& eval_data,
+    const ExpressionEvalConfig& config,
+    S* results)
+  {
+    cudaStream_t stream = config.stream 
+        ? static_cast<cudaStream_t>(config.stream) 
+        : nullptr;
+    
+    cudaError_t err = expression_eval::expression_evaluation_cuda<S>(
+        reinterpret_cast<const S* const*>(eval_data.fixed_columns),
+        reinterpret_cast<const S* const*>(eval_data.advice_columns),
+        reinterpret_cast<const S* const*>(eval_data.instance_columns),
+        eval_data.constants,
+        eval_data.challenges,
+        eval_data.rotations,
+        eval_data.calculations,
+        eval_data.targets,
+        eval_data.value_types,
+        eval_data.value_indices,
+        results,
+        eval_data.domain_size,
+        eval_data.num_fixed,
+        eval_data.num_advice,
+        eval_data.num_instance,
+        eval_data.num_constants,
+        eval_data.num_challenges,
+        eval_data.num_rotations,
+        eval_data.num_calculations,
+        eval_data.num_intermediates,
+        eval_data.rot_scale,
+        eval_data.isize,
+        stream
+    );
+    
+    if (err != cudaSuccess) {
+        return eIcicleError::UNKNOWN_ERROR;
+    }
+    
+    if (!config.is_async && stream == nullptr) {
+        cudaDeviceSynchronize();
+    }
+    
+    return eIcicleError::SUCCESS;
+  }
+
+  static eIcicleError expression_evaluation_cuda_backend(
+    const Device& device,
+    const ExpressionEvalData<scalar_t>& eval_data,
+    const ExpressionEvalConfig& config,
+    scalar_t* results)
+  {
+    return expression_evaluation_cuda<scalar_t>(device, eval_data, config, results);
+  }
+
+  REGISTER_EXPRESSION_EVALUATION_BACKEND("CUDA", expression_evaluation_cuda_backend);
+
+} // namespace
+
+} // namespace icicle
+
