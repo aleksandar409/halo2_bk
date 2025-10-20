@@ -364,7 +364,7 @@ impl<C: CurveAffine> Evaluator<C> {
 
         // CRITICAL: Create ONE master stream for the entire evaluate_h function
         // This ensures all DeviceVec objects have a valid stream throughout their lifetime
-        let master_stream = IcicleStream::create().unwrap();
+        let mut master_stream = IcicleStream::create().unwrap();
 
         // Core expression evaluations
         for ((((advice, instance), lookups), shuffles), permutation) in advice_polys
