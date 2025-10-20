@@ -680,8 +680,10 @@ impl<C: CurveAffine> Evaluator<C> {
                             
                             // Debug: Log intermediate values for idx=0
                             if idx == 0 {
-                                let beta_term_bytes = beta_term.to_bytes();
-                                let current_delta_bytes = current_delta.to_bytes();
+                                let beta_term_repr = beta_term.to_repr();
+                                let current_delta_repr = current_delta.to_repr();
+                                let beta_term_bytes = beta_term_repr.as_ref();
+                                let current_delta_bytes = current_delta_repr.as_ref();
                                 log::info!("CPU: idx=0, beta_term[0]={}, current_delta[0]={}", 
                                            u32::from_le_bytes([beta_term_bytes[0], beta_term_bytes[1], beta_term_bytes[2], beta_term_bytes[3]]),
                                            u32::from_le_bytes([current_delta_bytes[0], current_delta_bytes[1], current_delta_bytes[2], current_delta_bytes[3]]));
