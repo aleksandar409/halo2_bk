@@ -676,13 +676,23 @@ impl<C: CurveAffine> Evaluator<C> {
                                 //   z_i(\omega X) \prod_j (p(X) + \beta s_j(X) + \gamma)
                                 // - z_i(X) \prod_j (p(X) + \delta^j \beta X + \gamma)
                                 // )
-                                let mut current_delta = delta_start * beta_term;
+                            let mut current_delta = delta_start * beta_term;
+                            
+                            // Debug: Log intermediate values for idx=0
+                            if idx == 0 {
+                                let beta_term_bytes = beta_term.to_bytes();
+                                let current_delta_bytes = current_delta.to_bytes();
+                                log::info!("CPU: idx=0, beta_term[0]={}, current_delta[0]={}", 
+                                           u32::from_le_bytes([beta_term_bytes[0], beta_term_bytes[1], beta_term_bytes[2], beta_term_bytes[3]]),
+                                           u32::from_le_bytes([current_delta_bytes[0], current_delta_bytes[1], current_delta_bytes[2], current_delta_bytes[3]]));
+                            }
+                            
                                 for (set_idx_loop, ((set, columns), cosets)) in sets
-                                    .iter()
-                                    .zip(p.columns.chunks(chunk_len))
-                                    .zip(pk.permutation.cosets.chunks(chunk_len))
+                                .iter()
+                                .zip(p.columns.chunks(chunk_len))
+                                .zip(pk.permutation.cosets.chunks(chunk_len))
                                     .enumerate()
-                                {
+                            {
                                     let mut left = set.permutation_product_coset[r_next];
                                     let mut col_count_left = 0;
                                     for (values, permutation) in columns
