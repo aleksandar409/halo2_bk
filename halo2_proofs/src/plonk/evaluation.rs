@@ -523,7 +523,7 @@ impl<C: CurveAffine> Evaluator<C> {
                     let p = &pk.vk.cs.permutation;
                     
                     // Use GPU acceleration for larger domains
-                    let use_gpu = size > (1 << 16); // Threshold: 2^16
+                    let use_gpu = size > (1 << 22); // Threshold: 2^16
                     
                     if use_gpu {
                         log::info!("Using GPU-accelerated permutation constraints");
