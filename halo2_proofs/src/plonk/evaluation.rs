@@ -681,7 +681,7 @@ impl<C: CurveAffine> Evaluator<C> {
                         });
                     }
                 }
-	    }
+	        }
             log::info!("evaluate_h advice and instance time 6 : {:?}", start.elapsed());
             let start = std::time::Instant::now();
 

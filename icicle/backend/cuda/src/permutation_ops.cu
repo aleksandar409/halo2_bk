@@ -172,7 +172,12 @@ __global__ void permutation_constraint_kernel(
         S right = z_coset[idx];
         for (int col = 0; col < chunk_len; col++) {
             int col_global = set_idx * chunk_len + col;
+            // CRITICAL: Must have SAME bounds checks as left loop to match CPU .zip() behavior
             if (col_global >= num_fixed + num_advice + num_instance) break;
+            
+            // Also check perm_cosets bounds (same as left loop!)
+            int perm_idx = set_idx * chunk_len + col;
+            if (perm_idx >= num_perm_cosets) break;
             
             S p_val = get_column_value<S>(
                 fixed_cosets, advice_cosets, instance_cosets,
