@@ -744,7 +744,7 @@ pub fn evaluate_expression_gpu_raw(
     };
     
     let mut config = ExpressionEvalConfig::default();
-    config.stream = stream as *const IcicleStream as *const std::ffi::c_void;
+    config.stream = stream.into();  // Extract the actual stream handle
     config.is_data_on_device = true;
     config.is_async = false;
     
