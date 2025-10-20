@@ -388,7 +388,7 @@ impl<C: CurveAffine> Evaluator<C> {
                         .collect();
                     
                     let start = std::time::Instant::now();
-                    master_stream.synchronize().unwrap();
+                    // Don't synchronize here - will sync master_stream once after all parallel work
                     log::info!("evaluate_h destroy instance stream time 2 : {:?}", start.elapsed());
                     instance
                 },
@@ -404,7 +404,7 @@ impl<C: CurveAffine> Evaluator<C> {
                         .collect();
                     
                     let start = std::time::Instant::now();
-                    master_stream.synchronize().unwrap();
+                    // Don't synchronize here - will sync master_stream once after all parallel work
                     log::info!("evaluate_h destroy advice stream time 4 : {:?}", start.elapsed());
                     advice
                 },
@@ -614,8 +614,8 @@ impl<C: CurveAffine> Evaluator<C> {
                         log::info!("evaluate_h permutation position 12");
                         values = Polynomial::from_vec(halo2_result);
                         log::info!("evaluate_h permutation position 13");
-                        // Synchronize stream to ensure all GPU operations complete
-                        stream.synchronize().unwrap();
+                        // No need to synchronize here - c_scalars_from_device_vec already did it
+                        // and master_stream will be synchronized once at the end
                         log::info!("evaluate_h permutation position 14");
                         // DON'T manually destroy stream - let RAII handle cleanup
                         // Rust will drop objects in reverse order of declaration:
@@ -727,9 +727,9 @@ impl<C: CurveAffine> Evaluator<C> {
                             let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, stream_m_poly);
                             let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, stream_phi_poly);
 
-                            // Synchronize to ensure GPU operations complete
-                            stream_m_poly.synchronize().unwrap();
-                            stream_phi_poly.synchronize().unwrap();
+                            // Don't synchronize here - will sync master_stream once at the end
+                            // stream_m_poly.synchronize().unwrap();  // REMOVED - causes race condition!
+                            // stream_phi_poly.synchronize().unwrap(); // REMOVED - causes race condition!
 
                             (m_coset, phi_coset)
                         },
@@ -841,9 +841,8 @@ impl<C: CurveAffine> Evaluator<C> {
                                     },
                                 );
 
-                                stream.synchronize().unwrap();
-                                // DON'T destroy stream - d_inputs_inv_sum is returned and needs the stream valid
-                                // stream.destroy().unwrap();  // REMOVED - causes "invalid active device" error
+                                // Don't synchronize here - will sync master_stream once at the end
+                                // stream.synchronize().unwrap();  // REMOVED - causes race condition with parallel threads!
 
                                 d_inputs_inv_sum
                             },
@@ -1019,9 +1018,8 @@ impl<C: CurveAffine> Evaluator<C> {
                                     d_table_values
                                 };
 
-                                stream.synchronize().unwrap();
-                                // DON'T destroy stream - DeviceVec objects are returned and need the stream valid
-                                // stream.destroy().unwrap();  // REMOVED - causes "invalid active device" error
+                                // Don't synchronize here - will sync master_stream once at the end
+                                // stream.synchronize().unwrap();  // REMOVED - causes race condition with parallel threads!
 
                                 (d_inputs_prods, table_values)
                             }
