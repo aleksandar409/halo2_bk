@@ -133,10 +133,13 @@ __global__ void permutation_constraint_kernel(
     }
     
     S beta_term = beta_val * omega_power;
-    S current_delta = delta_start_val * omega_power;
     
     // DELTA constant for BN254 = 0x09 (multiplicative subgroup generator)
     S delta_const = S::from(9);
+    
+    // Initialize current_delta ONCE per index (not per set!)
+    // This matches CPU: let mut current_delta = delta_start * beta_term;
+    S current_delta = delta_start_val * beta_term;
     
     for (int set_idx = 0; set_idx < num_sets; set_idx++) {
         const S* z_coset = permutation_products_ptr[set_idx];
@@ -165,9 +168,8 @@ __global__ void permutation_constraint_kernel(
             left = left * term;
         }
         
-        // Right side
+        // Right side: uses current_delta which accumulates across sets
         S right = z_coset[idx];
-        S delta_power = current_delta;
         for (int col = 0; col < chunk_len; col++) {
             int col_global = set_idx * chunk_len + col;
             if (col_global >= num_fixed + num_advice + num_instance) break;
@@ -180,14 +182,15 @@ __global__ void permutation_constraint_kernel(
                 extended_len
             );
             
-            S term = p_val + delta_power + gamma_val;
+            S term = p_val + current_delta + gamma_val;
             right = right * term;
-            delta_power = delta_power * delta_const;
+            // IMPORTANT: Accumulate current_delta across ALL columns in ALL sets
+            // This matches CPU: current_delta *= &C::Scalar::DELTA;
+            current_delta = current_delta * delta_const;
         }
         
         S constraint = (left - right) * l_active_row[idx];
         result = result * y_val + constraint;
-        current_delta = current_delta * delta_const;
     }
     
     values[idx] = result;
