@@ -315,8 +315,14 @@ namespace icicle {
         return eIcicleError::UNKNOWN_ERROR;
     }
     
-    if (!config.is_async && stream) {
-        cudaStreamSynchronize(stream);
+    // Synchronize if not async - IMPORTANT: default stream (nullptr) still needs sync!
+    if (!config.is_async) {
+        if (stream) {
+            cudaStreamSynchronize(stream);
+        } else {
+            // Default stream: synchronize device
+            cudaDeviceSynchronize();
+        }
     }
     
     return eIcicleError::SUCCESS;
