@@ -132,7 +132,7 @@ __global__ void permutation_constraint_kernel(
         temp_idx >>= 1;
     }
     
-    S beta_term = beta_val * omega_power;
+    S beta_term = omega_power;  // Just omega^idx, like CPU
     
     // DELTA constant for BN254 = 0x09 (multiplicative subgroup generator)
     S delta_const = S::from(9);
