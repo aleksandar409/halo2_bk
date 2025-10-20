@@ -486,7 +486,7 @@ impl<C: CurveAffine> Evaluator<C> {
                     horner_value_types.len() as u32
                 );
     
-                let mut d_result = DeviceVec::device_malloc_async(values.len(), &IcicleStream::default()).unwrap();
+                let mut d_result = DeviceVec::device_malloc_async(values.len(), &master_stream).unwrap();
     
                 let mut cfg = GateOpsConfig::default();
                 cfg.is_fixed_on_device = true;
@@ -507,7 +507,7 @@ impl<C: CurveAffine> Evaluator<C> {
                 .unwrap();
                 log::info!("evaluate_h gate evaluation time 1 : {:?}", start.elapsed());
     
-                let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_result, &IcicleStream::default());
+                let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_result, &master_stream);
     
                 values =  Polynomial::from_vec(halo2_result);
             }
@@ -709,8 +709,8 @@ impl<C: CurveAffine> Evaluator<C> {
             #[cfg(feature = "mv-lookup")]
             {
                 let y_vec = [y];
-                let icicle_y = device_vec_from_c_scalars(&y_vec, &IcicleStream::default());
-                let mut icicle_previous_value = device_vec_from_c_scalars(&values, &IcicleStream::default());
+                let icicle_y = device_vec_from_c_scalars(&y_vec, &master_stream);
+                let mut icicle_previous_value = device_vec_from_c_scalars(&values, &master_stream);
 
                 let inputs_inv_sum_vec = vec![ScalarField::zero(); values.len()];
                 let h_inputs_inv_sum = HostSlice::from_slice(&inputs_inv_sum_vec);
@@ -1061,7 +1061,7 @@ impl<C: CurveAffine> Evaluator<C> {
                     lookups_constraint(&lookup_data, &mut icicle_previous_value, &cfg).unwrap();
                 }
 
-                let result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut icicle_previous_value, &IcicleStream::default());
+                let result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut icicle_previous_value, &master_stream);
                 values = Polynomial::from_vec(result);
             }
             log::info!("evaluate_h advice and instance time 7 : {:?}", start.elapsed());
@@ -1070,7 +1070,7 @@ impl<C: CurveAffine> Evaluator<C> {
             // Shuffle constraints
             {
                 for (n, shuffle) in shuffles.iter().enumerate() {
-                    let product_coset = pk.vk.domain.coeff_to_extended(&shuffle.product_poly, &IcicleStream::default());
+                    let product_coset = pk.vk.domain.coeff_to_extended(&shuffle.product_poly, &master_stream);
 
                     // Shuffle constraints
                     parallelize(&mut values, |values, start| {
@@ -1131,11 +1131,22 @@ impl<C: CurveAffine> Evaluator<C> {
                 }
             }
             log::info!("evaluate_h advice and instance time 8 : {:?}", start.elapsed());
+            
+            // CRITICAL: Explicitly drop DeviceVec objects created in this iteration
+            // before moving to next iteration or ending function
+            drop(icicle_advice);
+            drop(icicle_instance);
+            drop(icicle_challenges);
+            drop(icicle_beta);
+            drop(icicle_gamma);
+            drop(icicle_theta);
+            drop(icicle_y);
         }
         
-        // Synchronize master stream before function ends
+        // Synchronize and manually destroy master stream before function ends
+        // This ensures clean device context state
         master_stream.synchronize().unwrap();
-        // Stream will be automatically dropped after all local variables (including DeviceVec objects)
+        master_stream.destroy().unwrap();
         
         values
     }
