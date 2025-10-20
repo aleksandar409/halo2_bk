@@ -1,6 +1,9 @@
 #include "expression_eval.cuh"
 #include <cooperative_groups.h>
 #include "icicle/fields/field_config.h"
+#include "icicle/expression_eval.h"
+#include "icicle/backend/expression_eval_backend.h"
+#include "icicle/device.h"
 
 using namespace field_config;
 
