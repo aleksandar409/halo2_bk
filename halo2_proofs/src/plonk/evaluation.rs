@@ -548,21 +548,18 @@ impl<C: CurveAffine> Evaluator<C> {
                         let mut column_types = Vec::new();
                         let mut column_indices = Vec::new();
                         
-                        for columns_chunk in p.columns.chunks(chunk_len) {
-                            for &column in columns_chunk {
-                                match column.column_type() {
-                                    Any::Fixed => {
-                                        column_types.push(0i32);
-                                        column_indices.push(column.index() as i32);
-                                    }
-                                    Any::Advice(_) => {
-                                        column_types.push(1i32);
-                                        column_indices.push(column.index() as i32);
-                                    }
-                                    Any::Instance => {
-                                        column_types.push(2i32);
-                                        column_indices.push(column.index() as i32);
-                                    }
+                        for (set_idx, columns_chunk) in p.columns.chunks(chunk_len).enumerate() {
+                            for (col_idx, &column) in columns_chunk.iter().enumerate() {
+                                let col_type_str = match column.column_type() {
+                                    Any::Fixed => { column_types.push(0i32); "Fixed" }
+                                    Any::Advice(_) => { column_types.push(1i32); "Advice" }
+                                    Any::Instance => { column_types.push(2i32); "Instance" }
+                                };
+                                column_indices.push(column.index() as i32);
+                                
+                                if set_idx == 0 {
+                                    log::info!("GPU: set[0], col[{}] = {}[{}]", 
+                                               col_idx, col_type_str, column.index());
                                 }
                             }
                         }
@@ -626,6 +623,18 @@ impl<C: CurveAffine> Evaluator<C> {
                             let coset_chunk_len = pk.permutation.cosets.chunks(chunk_len).nth(set_idx).map(|c| c.len()).unwrap_or(0);
                             log::info!("CPU: set[{}] has {} columns, {} perm_cosets", 
                                        set_idx, columns_chunk.len(), coset_chunk_len);
+                            
+                            if set_idx == 0 {
+                                for (col_idx, &column) in columns_chunk.iter().enumerate() {
+                                    let col_type_str = match column.column_type() {
+                                        Any::Fixed => "Fixed",
+                                        Any::Advice(_) => "Advice",
+                                        Any::Instance => "Instance",
+                                    };
+                                    log::info!("CPU: set[0], col[{}] = {}[{}]", 
+                                               col_idx, col_type_str, column.index());
+                                }
+                            }
                         }
                         
                         let last_rotation = Rotation(-((blinding_factors + 1) as i32));
