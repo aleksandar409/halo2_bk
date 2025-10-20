@@ -529,43 +529,56 @@ impl<C: CurveAffine> Evaluator<C> {
                         log::info!("Using GPU-accelerated permutation constraints");
                         let mut stream = IcicleStream::create().unwrap();
                         
+                        log::info!("evaluate_h permutation position 1");
                         // Upload permutation products to GPU
                         let d_perm_products: Vec<DeviceVec<ScalarField>> = sets
                             .iter()
                             .map(|set| device_vec_from_c_scalars(&set.permutation_product_coset, &stream))
                             .collect();
                         
+                        log::info!("evaluate_h permutation position 2");
                         // Upload permutation cosets to GPU
                         let d_perm_cosets: Vec<DeviceVec<ScalarField>> = pk.permutation.cosets
                             .iter()
                             .map(|coset| device_vec_from_c_scalars(coset, &stream))
                             .collect();
                         
+                        log::info!("evaluate_h permutation position 3");
                         // Prepare column metadata
                         let mut column_types = Vec::new();
+                        log::info!("evaluate_h permutation position 4");
                         let mut column_indices = Vec::new();
-                        
+                        log::info!("evaluate_h permutation position 5");
+                        let i = 0;
                         for columns_chunk in p.columns.chunks(chunk_len) {
+                            let j = 0;
                             for &column in columns_chunk {
                                 match column.column_type() {
                                     Any::Fixed => {
                                         column_types.push(0i32);
                                         column_indices.push(column.index() as i32);
+                                        log::info!("evaluate_h permutation position 6, i: {}, j: {}", i, j);
                                     }
                                     Any::Advice(_) => {
                                         column_types.push(1i32);
                                         column_indices.push(column.index() as i32);
+                                        log::info!("evaluate_h permutation position 7, i: {}, j: {}", i, j);
                                     }
                                     Any::Instance => {
                                         column_types.push(2i32);
                                         column_indices.push(column.index() as i32);
+                                        log::info!("evaluate_h permutation position 8, i: {}, j: {}", i, j);
                                     }
                                 }
+                                j += 1;
                             }
+                            i += 1;
                         }
-                        
+                        log::info!("evaluate_h permutation position 9");
+
                         // Upload current values to GPU
                         let mut d_values = device_vec_from_c_scalars(&values, &stream);
+                        log::info!("evaluate_h permutation position 10");
                         
                         // Call GPU kernel
                         crate::icicle::evaluate_permutation_constraints_gpu::<C>(
@@ -594,14 +607,15 @@ impl<C: CurveAffine> Evaluator<C> {
                             blinding_factors as i32,
                             &stream,
                         ).expect("GPU permutation evaluation failed");
-                        
+                        log::info!("evaluate_h permutation position 11");
                         // Copy result back
                         let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_values, &stream);
+                        log::info!("evaluate_h permutation position 12");
                         values = Polynomial::from_vec(halo2_result);
-                        
+                        log::info!("evaluate_h permutation position 13");
                         // Synchronize stream to ensure all GPU operations complete
                         stream.synchronize().unwrap();
-                        
+                        log::info!("evaluate_h permutation position 14");
                         // DON'T manually destroy stream - let RAII handle cleanup
                         // Rust will drop objects in reverse order of declaration:
                         // 1. stream (last)
@@ -615,7 +629,7 @@ impl<C: CurveAffine> Evaluator<C> {
                         let first_set = sets.first().unwrap();
                         let last_set = sets.last().unwrap();
 
-                    // Permutation constraints
+                        // Permutation constraints
                         parallelize(&mut values, |values, start| {
                             let mut beta_term = extended_omega.pow_vartime([start as u64, 0, 0, 0]);
                             for (i, value) in values.iter_mut().enumerate() {
