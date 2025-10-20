@@ -362,6 +362,10 @@ impl<C: CurveAffine> Evaluator<C> {
 
         let mut values = domain.empty_extended();
 
+        // CRITICAL: Create ONE master stream for the entire evaluate_h function
+        // This ensures all DeviceVec objects have a valid stream throughout their lifetime
+        let master_stream = IcicleStream::create().unwrap();
+
         // Core expression evaluations
         for ((((advice, instance), lookups), shuffles), permutation) in advice_polys
             .iter()
@@ -527,7 +531,8 @@ impl<C: CurveAffine> Evaluator<C> {
                     
                     if use_gpu {
                         log::info!("Using GPU-accelerated permutation constraints");
-                        let mut stream = IcicleStream::create().unwrap();
+                        // Use master stream instead of creating new one
+                        let stream = &master_stream;
                         
                         log::info!("evaluate_h permutation position 1");
                         // Upload permutation products to GPU
@@ -715,16 +720,16 @@ impl<C: CurveAffine> Evaluator<C> {
                 let h_inputs_inv_sum = HostSlice::from_slice(&inputs_inv_sum_vec);
 
                 for (n, lookup) in lookups.iter().enumerate() {
-                    // CRITICAL: Create ALL streams in outer scope so they outlive ALL DeviceVec objects
-                    let mut stream_m_poly = IcicleStream::create().unwrap();
-                    let mut stream_phi_poly = IcicleStream::create().unwrap();
-                    let mut stream_inv_sum = IcicleStream::create().unwrap();
-                    let mut stream_prods = IcicleStream::create().unwrap();
+                    // Use master stream for all operations - ensures stream outlives all DeviceVec objects
+                    let stream_m_poly = &master_stream;
+                    let stream_phi_poly = &master_stream;
+                    let stream_inv_sum = &master_stream;
+                    let stream_prods = &master_stream;
 
                     let ((m_coset, phi_coset), (inputs_inv_sums, (inputs_prods, table_values))) = join(
                         || {
-                            let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, &stream_m_poly);
-                            let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, &stream_phi_poly);
+                            let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, stream_m_poly);
+                            let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, stream_phi_poly);
 
                             // Synchronize to ensure GPU operations complete
                             stream_m_poly.synchronize().unwrap();
@@ -735,9 +740,9 @@ impl<C: CurveAffine> Evaluator<C> {
                         || join(
                             || {
                                 // Use stream from outer scope instead of creating new one
-                                let stream = &stream_inv_sum;
+                                let stream = stream_inv_sum;
 
-                                let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
+                                let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), stream).unwrap();
 
                                 let gate_data = GateData::new(
                                     unsafe { icicle_fixed.as_ptr() },
@@ -834,7 +839,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                         log::info!("evaluate_h gate evaluation time 2 : {:?}", start.elapsed());
 
                                         let cfg = VecOpsConfig::default();
-                                        inplace_invert(&mut d_result, &stream);
+                                        inplace_invert(&mut d_result, stream);
 
                                         accumulate_scalars(&mut d_inputs_inv_sum, &d_result, &cfg).unwrap();
                                     },
@@ -848,8 +853,8 @@ impl<C: CurveAffine> Evaluator<C> {
                             },
                             || {
                                 // Use stream from outer scope instead of creating new one
-                                let stream = &stream_prods;
-                                let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
+                                let stream = stream_prods;
+                                let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), stream).unwrap();
 
                                 let gate_data = GateData::new(
                                     unsafe { icicle_fixed.as_ptr() },
@@ -945,7 +950,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                         .unwrap();
                                         log::info!("evaluate_h gate evaluation time 3 : {:?}", start.elapsed());
 
-                                        inplace_mul(&mut d_inputs_prods, &d_result, &stream);
+                                        inplace_mul(&mut d_inputs_prods, &d_result, stream);
                                     });
 
                                 let table_values: DeviceVec<ScalarField> = {
@@ -1002,7 +1007,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                     cfg.is_previous_value_on_device = true;
 
                                     let mut d_table_values =
-                                        DeviceVec::device_malloc_async(values.len(), &stream).unwrap();
+                                        DeviceVec::device_malloc_async(values.len(), stream).unwrap();
 
                                     let start = std::time::Instant::now();
                                     gate_evaluation(
@@ -1133,6 +1138,11 @@ impl<C: CurveAffine> Evaluator<C> {
             }
             log::info!("evaluate_h advice and instance time 8 : {:?}", start.elapsed());
         }
+        
+        // Synchronize master stream before function ends
+        master_stream.synchronize().unwrap();
+        // Stream will be automatically dropped after all local variables (including DeviceVec objects)
+        
         values
     }
 }
