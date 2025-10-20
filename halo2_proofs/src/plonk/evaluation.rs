@@ -1324,7 +1324,7 @@ impl<C: CurveAffine> GraphEvaluator<C> {
 }
 
 /// Simple evaluation of an expression
-pub fn evaluate<F: Field, B: Basis>(
+pub fn evaluate<F: Field + PrimeField, B: Basis>(
     expression: &Expression<F>,
     size: usize,
     rot_scale: i32,
@@ -1372,7 +1372,7 @@ pub fn evaluate<F: Field, B: Basis>(
 }
 
 /// CPU evaluation helper
-fn evaluate_cpu<F: Field, B: Basis>(
+fn evaluate_cpu<F: Field + PrimeField, B: Basis>(
     expression: &Expression<F>,
     size: usize,
     rot_scale: i32,
@@ -1413,7 +1413,7 @@ fn evaluate_cpu<F: Field, B: Basis>(
 }
 
 /// Try GPU evaluation - returns None if field type is not BN254 or if GPU fails
-fn try_evaluate_gpu<F: Field, B: Basis>(
+fn try_evaluate_gpu<F: Field + PrimeField, B: Basis>(
     expression: &Expression<F>,
     size: usize,
     rot_scale: i32,
