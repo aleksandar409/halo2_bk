@@ -1131,13 +1131,8 @@ impl<C: CurveAffine> Evaluator<C> {
             log::info!("evaluate_h advice and instance time 8 : {:?}", start.elapsed());
         }
         
-        // Synchronize to ensure all GPU operations complete
-        master_stream.synchronize().unwrap();
-        
-        // WORKAROUND: Leak the master_stream to prevent it from being destroyed
-        // This prevents "invalid active device" errors but leaks the stream handle
-        // TODO: Find proper fix for stream/DeviceVec lifetime issue
-        std::mem::forget(master_stream);
+        // All streams are now local to their respective sections
+        // Each section manages its own stream lifecycle
         
         values
     }
