@@ -528,6 +528,8 @@ impl<C: CurveAffine> Evaluator<C> {
                     
                     if use_gpu {
                         log::info!("Using GPU-accelerated permutation constraints");
+                        log::info!("GPU: num_sets={}, chunk_len={}, total_columns={}, total_perm_cosets={}", 
+                                   sets.len(), chunk_len, p.columns.len(), pk.permutation.cosets.len());
                         let mut stream = IcicleStream::create().unwrap();
                         
                         // Upload permutation products to GPU
@@ -563,6 +565,16 @@ impl<C: CurveAffine> Evaluator<C> {
                                     }
                                 }
                             }
+                        }
+                        
+                        log::info!("GPU: column_types.len={}, column_indices.len={}", 
+                                   column_types.len(), column_indices.len());
+                        
+                        // Debug: Log chunk sizes for each set
+                        for (set_idx, columns_chunk) in p.columns.chunks(chunk_len).enumerate() {
+                            let coset_chunk_len = pk.permutation.cosets.chunks(chunk_len).nth(set_idx).map(|c| c.len()).unwrap_or(0);
+                            log::info!("GPU: set[{}] has {} columns, {} perm_cosets", 
+                                       set_idx, columns_chunk.len(), coset_chunk_len);
                         }
                         
                         // Upload current values to GPU
@@ -606,6 +618,16 @@ impl<C: CurveAffine> Evaluator<C> {
                     } else {
                         // CPU fallback for small domains
                         log::info!("Using CPU permutation constraints (domain size: {})", size);
+                        log::info!("CPU: num_sets={}, chunk_len={}, total_columns={}, total_perm_cosets={}", 
+                                   sets.len(), chunk_len, p.columns.len(), pk.permutation.cosets.len());
+                        
+                        // Debug: Log chunk sizes for each set
+                        for (set_idx, columns_chunk) in p.columns.chunks(chunk_len).enumerate() {
+                            let coset_chunk_len = pk.permutation.cosets.chunks(chunk_len).nth(set_idx).map(|c| c.len()).unwrap_or(0);
+                            log::info!("CPU: set[{}] has {} columns, {} perm_cosets", 
+                                       set_idx, columns_chunk.len(), coset_chunk_len);
+                        }
+                        
                         let last_rotation = Rotation(-((blinding_factors + 1) as i32));
                         let first_set = sets.first().unwrap();
                         let last_set = sets.last().unwrap();
@@ -618,19 +640,19 @@ impl<C: CurveAffine> Evaluator<C> {
                                 let r_next = get_rotation_idx(idx, 1, rot_scale, isize);
                                 let r_last = get_rotation_idx(idx, last_rotation.0, rot_scale, isize);
 
-                            // Enforce only for the first set.
-                            // l_0(X) * (1 - z_0(X)) = 0
+                                // Enforce only for the first set.
+                                // l_0(X) * (1 - z_0(X)) = 0
                                 *value = *value * y
                                     + ((one - first_set.permutation_product_coset[idx]) * l0[idx]);
-                            // Enforce only for the last set.
-                            // l_last(X) * (z_l(X)^2 - z_l(X)) = 0
+                                // Enforce only for the last set.
+                                // l_last(X) * (z_l(X)^2 - z_l(X)) = 0
                                 *value = *value * y
                                     + ((last_set.permutation_product_coset[idx]
                                         * last_set.permutation_product_coset[idx]
                                         - last_set.permutation_product_coset[idx])
                                         * l_last[idx]);
-                            // Except for the first set, enforce.
-                            // l_0(X) * (z_i(X) - z_{i-1}(\omega^(last) X)) = 0
+                                // Except for the first set, enforce.
+                                // l_0(X) * (z_i(X) - z_{i-1}(\omega^(last) X)) = 0
                                 for (set_idx, set) in sets.iter().enumerate() {
                                     if set_idx != 0 {
                                         *value = *value * y
@@ -640,18 +662,20 @@ impl<C: CurveAffine> Evaluator<C> {
                                                 * l0[idx]);
                                     }
                                 }
-                            // And for all the sets we enforce:
-                            // (1 - (l_last(X) + l_blind(X))) * (
-                            //   z_i(\omega X) \prod_j (p(X) + \beta s_j(X) + \gamma)
-                            // - z_i(X) \prod_j (p(X) + \delta^j \beta X + \gamma)
-                            // )
+                                // And for all the sets we enforce:
+                                // (1 - (l_last(X) + l_blind(X))) * (
+                                //   z_i(\omega X) \prod_j (p(X) + \beta s_j(X) + \gamma)
+                                // - z_i(X) \prod_j (p(X) + \delta^j \beta X + \gamma)
+                                // )
                                 let mut current_delta = delta_start * beta_term;
-                                for ((set, columns), cosets) in sets
+                                for (set_idx_loop, ((set, columns), cosets)) in sets
                                     .iter()
                                     .zip(p.columns.chunks(chunk_len))
                                     .zip(pk.permutation.cosets.chunks(chunk_len))
+                                    .enumerate()
                                 {
                                     let mut left = set.permutation_product_coset[r_next];
+                                    let mut col_count_left = 0;
                                     for (values, permutation) in columns
                                         .iter()
                                         .map(|&column| match column.column_type() {
@@ -662,9 +686,11 @@ impl<C: CurveAffine> Evaluator<C> {
                                         .zip(cosets.iter())
                                     {
                                         left *= values[idx] + beta * permutation[idx] + gamma;
+                                        col_count_left += 1;
                                     }
 
                                     let mut right = set.permutation_product_coset[idx];
+                                    let mut col_count_right = 0;
                                     for values in columns.iter().map(|&column| match column.column_type() {
                                         Any::Advice(_) => &advice[column.index()],
                                         Any::Fixed => &fixed[column.index()],
@@ -672,6 +698,12 @@ impl<C: CurveAffine> Evaluator<C> {
                                     }) {
                                         right *= values[idx] + current_delta + gamma;
                                         current_delta *= &C::Scalar::DELTA;
+                                        col_count_right += 1;
+                                    }
+                                    
+                                    if idx == 0 && set_idx_loop == 0 {
+                                        log::info!("CPU: set={}, columns.len={}, cosets.len={}, left_iters={}, right_iters={}", 
+                                                   set_idx_loop, columns.len(), cosets.len(), col_count_left, col_count_right);
                                     }
 
                                     *value = *value * y + ((left - right) * l_active_row[idx]);

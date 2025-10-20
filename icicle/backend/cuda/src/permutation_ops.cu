@@ -146,10 +146,15 @@ __global__ void permutation_constraint_kernel(
         
         // Left side
         S left = z_coset[r_next];
+        int col_count_left = 0;
         for (int col = 0; col < chunk_len; col++) {
             int col_global = set_idx * chunk_len + col;
             // Check BOTH column bounds AND perm_cosets bounds
             if (col_global >= num_fixed + num_advice + num_instance) break;
+            
+            // Access permutation coset - note: indexed sequentially, not by set
+            int perm_idx = set_idx * chunk_len + col;
+            if (perm_idx >= num_perm_cosets) break;  // Bounds check!
             
             S p_val = get_column_value<S>(
                 fixed_cosets, advice_cosets, instance_cosets,
@@ -159,17 +164,15 @@ __global__ void permutation_constraint_kernel(
                 extended_len
             );
             
-            // Access permutation coset - note: indexed sequentially, not by set
-            int perm_idx = set_idx * chunk_len + col;
-            if (perm_idx >= num_perm_cosets) break;  // Bounds check!
-            
             S s_val = perm_cosets_ptr[perm_idx][idx];
             S term = p_val + beta_val * s_val + gamma_val;
             left = left * term;
+            col_count_left++;
         }
         
         // Right side: uses current_delta which accumulates across sets
         S right = z_coset[idx];
+        int col_count_right = 0;
         for (int col = 0; col < chunk_len; col++) {
             int col_global = set_idx * chunk_len + col;
             // CRITICAL: Must have SAME bounds checks as left loop to match CPU .zip() behavior
@@ -192,6 +195,11 @@ __global__ void permutation_constraint_kernel(
             // IMPORTANT: Accumulate current_delta across ALL columns in ALL sets
             // This matches CPU: current_delta *= &C::Scalar::DELTA;
             current_delta = current_delta * delta_const;
+            col_count_right++;
+        }
+        
+        if (idx == 0 && set_idx == 0) {
+            printf("[CUDA DEBUG] idx=0, set=0, left_iters=%d, right_iters=%d\n", col_count_left, col_count_right);
         }
         
         S constraint = (left - right) * l_active_row[idx];
