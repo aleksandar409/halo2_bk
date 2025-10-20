@@ -620,20 +620,11 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
         values,
     ).map_err(|e| format!("Permutation evaluation failed: {:?}", e));
     
-    // CRITICAL: Synchronize stream before dropping device memory
-    // This ensures all GPU operations complete before DeviceVec destructors run
+    // Synchronize stream to ensure all GPU operations complete
     stream.synchronize().map_err(|e| format!("Stream sync failed: {:?}", e))?;
     
-    // Explicitly drop device memory in correct order while stream is still valid
-    drop(d_perm_coset_ptrs);
-    drop(d_perm_prod_ptrs);
-    drop(d_column_indices);
-    drop(d_column_types);
-    drop(d_extended_omega);
-    drop(d_delta_start);
-    drop(d_y);
-    drop(d_gamma);
-    drop(d_beta);
+    // Let Rust's RAII handle DeviceVec cleanup
+    // Objects will be dropped in reverse order of declaration, ensuring stream is still valid
     
     result
 }

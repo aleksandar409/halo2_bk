@@ -602,14 +602,11 @@ impl<C: CurveAffine> Evaluator<C> {
                         // Synchronize stream to ensure all GPU operations complete
                         stream.synchronize().unwrap();
                         
-                        // CRITICAL: Explicitly drop device memory BEFORE destroying the stream
-                        // This prevents "invalid active device" errors when DeviceVec destructors run
-                        drop(d_values);
-                        drop(d_perm_cosets);
-                        drop(d_perm_products);
-                        
-                        // Now safe to destroy the stream
-                        stream.destroy().unwrap();
+                        // DON'T manually destroy stream - let RAII handle cleanup
+                        // Rust will drop objects in reverse order of declaration:
+                        // 1. stream (last)
+                        // 2. d_values, d_perm_cosets, d_perm_products (before stream)
+                        // This ensures DeviceVec destructors run while stream is still valid
                         
                     } else {
                         // CPU fallback for small domains
@@ -689,7 +686,7 @@ impl<C: CurveAffine> Evaluator<C> {
                         });
                     }
                 }
-	    }
+	        }
             log::info!("evaluate_h advice and instance time 6 : {:?}", start.elapsed());
             let start = std::time::Instant::now();
 
@@ -713,10 +710,13 @@ impl<C: CurveAffine> Evaluator<C> {
                             let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, &stream_m_poly);
                             let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, &stream_phi_poly);
 
+                            // Synchronize to ensure GPU operations complete
                             stream_m_poly.synchronize().unwrap();
                             stream_phi_poly.synchronize().unwrap();
-                            stream_m_poly.destroy().unwrap();
-                            stream_phi_poly.destroy().unwrap();
+                            
+                            // DON'T destroy streams here - let RAII handle cleanup after DeviceVec is dropped
+                            // stream_m_poly.destroy().unwrap();  // REMOVED - causes "invalid active device" error
+                            // stream_phi_poly.destroy().unwrap(); // REMOVED - causes "invalid active device" error
 
                             (m_coset, phi_coset)
                         },
@@ -828,7 +828,8 @@ impl<C: CurveAffine> Evaluator<C> {
                                 );
 
                                 stream.synchronize().unwrap();
-                                stream.destroy().unwrap();
+                                // DON'T destroy stream - d_inputs_inv_sum is returned and needs the stream valid
+                                // stream.destroy().unwrap();  // REMOVED - causes "invalid active device" error
 
                                 d_inputs_inv_sum
                             },
@@ -1004,7 +1005,8 @@ impl<C: CurveAffine> Evaluator<C> {
                                 };
 
                                 stream.synchronize().unwrap();
-                                stream.destroy().unwrap();
+                                // DON'T destroy stream - DeviceVec objects are returned and need the stream valid
+                                // stream.destroy().unwrap();  // REMOVED - causes "invalid active device" error
 
                                 (d_inputs_prods, table_values)
                             }
