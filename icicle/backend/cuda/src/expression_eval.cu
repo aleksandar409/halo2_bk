@@ -270,9 +270,14 @@ namespace {
     const ExpressionEvalConfig& config,
     S* results)
   {
+    printf("[CUDA EXPR] Entry: domain_size=%u, num_calcs=%u, num_intermediates=%u\n",
+           eval_data.domain_size, eval_data.num_calculations, eval_data.num_intermediates);
+    
     cudaStream_t stream = config.stream 
         ? static_cast<cudaStream_t>(config.stream) 
         : nullptr;
+    
+    printf("[CUDA EXPR] About to launch kernel\n");
     
     cudaError_t err = expression_eval::expression_evaluation_cuda<S>(
         reinterpret_cast<const S* const*>(eval_data.fixed_columns),
@@ -300,14 +305,23 @@ namespace {
         stream
     );
     
+    printf("[CUDA EXPR] Kernel launch result: %s\n", cudaGetErrorString(err));
+    
     if (err != cudaSuccess) {
+        printf("[CUDA EXPR] ERROR: Kernel launch failed: %s\n", cudaGetErrorString(err));
         return eIcicleError::UNKNOWN_ERROR;
     }
     
     if (!config.is_async && stream == nullptr) {
-        cudaDeviceSynchronize();
+        printf("[CUDA EXPR] Synchronizing device...\n");
+        cudaError_t sync_err = cudaDeviceSynchronize();
+        printf("[CUDA EXPR] Synchronize result: %s\n", cudaGetErrorString(sync_err));
+        if (sync_err != cudaSuccess) {
+            return eIcicleError::UNKNOWN_ERROR;
+        }
     }
     
+    printf("[CUDA EXPR] Success!\n");
     return eIcicleError::SUCCESS;
   }
 
