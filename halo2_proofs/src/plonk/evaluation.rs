@@ -1391,6 +1391,7 @@ fn try_evaluate_gpu<F: Field, B: Basis>(
     use std::any::TypeId;
     use icicle_bn254::curve::ScalarField;
     use icicle_runtime::stream::IcicleStream;
+    use icicle_runtime::memory::DeviceVec;
     
     type Bn254Scalar = <halo2curves::bn256::G1Affine as CurveAffine>::ScalarExt;
     
@@ -1423,19 +1424,19 @@ fn try_evaluate_gpu<F: Field, B: Basis>(
     let stream = IcicleStream::default();
     
     // Upload fixed columns to GPU
-    let d_fixed_columns: Vec<crate::icicle::DeviceVec<ScalarField>> = bn254_fixed
+    let d_fixed_columns: Vec<DeviceVec<ScalarField>> = bn254_fixed
         .iter()
         .map(|poly| crate::icicle::device_vec_from_c_scalars(poly.as_ref(), &stream))
         .collect();
     
     // Upload advice columns to GPU
-    let d_advice_columns: Vec<crate::icicle::DeviceVec<ScalarField>> = bn254_advice
+    let d_advice_columns: Vec<DeviceVec<ScalarField>> = bn254_advice
         .iter()
         .map(|poly| crate::icicle::device_vec_from_c_scalars(poly.as_ref(), &stream))
         .collect();
     
     // Upload instance columns to GPU
-    let d_instance_columns: Vec<crate::icicle::DeviceVec<ScalarField>> = bn254_instance
+    let d_instance_columns: Vec<DeviceVec<ScalarField>> = bn254_instance
         .iter()
         .map(|poly| crate::icicle::device_vec_from_c_scalars(poly.as_ref(), &stream))
         .collect();
@@ -1455,7 +1456,7 @@ fn try_evaluate_gpu<F: Field, B: Basis>(
         .collect();
     
     // Convert calculation data
-    let (calc_types, targets, val_types, val_indices, constants, rotations, 
+    let (calc_types_u32, targets, val_types_u32, val_indices, constants, rotations, 
          _calc_size, num_intermediates, _horner_vt, _horner_vi, _horner_off, _horner_sz) = 
         crate::icicle::create_calculation_data::<halo2curves::bn256::G1Affine>(
             &graph.calculations,
@@ -1463,6 +1464,10 @@ fn try_evaluate_gpu<F: Field, B: Basis>(
             &graph.rotations,
             graph.num_intermediates,
         );
+    
+    // Convert u32 to u8 for GPU kernel
+    let calc_types: Vec<u8> = calc_types_u32.iter().map(|&x| x as u8).collect();
+    let val_types: Vec<u8> = val_types_u32.iter().map(|&x| x as u8).collect();
     
     // Convert challenges to ScalarField
     let icicle_challenges = crate::icicle::icicle_scalars_from_c_scalars::<Bn254Scalar>(bn254_challenges);

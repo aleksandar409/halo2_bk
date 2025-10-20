@@ -9,7 +9,7 @@ pub use halo2curves::CurveAffine;
 use icicle_runtime::{get_available_memory, memory::{DeviceSlice, DeviceVec, HostOrDeviceSlice, HostSlice}, set_default_device, set_device, stream::IcicleStream};
 use icicle_bn254::curve::{CurveCfg, G1Projective, ScalarField};
 use icicle_core::{
-    curve::Affine, msm, ntt::{ntt_inplace, NTTConfig, NTTDir}, traits::MontgomeryConvertible, vec_ops::{add_scalars, inv_scalars, mul_scalars, scalar_add, scalar_mul, scalar_sub, sub_scalars, VecOpsConfig}
+    curve::Affine, msm, ntt::{ntt_inplace, NTTConfig, NTTDir}, traits::{MontgomeryConvertible, FieldImpl}, vec_ops::{add_scalars, inv_scalars, mul_scalars, scalar_add, scalar_mul, scalar_sub, sub_scalars, VecOpsConfig}
 };
 use maybe_rayon::iter::IntoParallelRefIterator;
 use maybe_rayon::iter::ParallelIterator;
