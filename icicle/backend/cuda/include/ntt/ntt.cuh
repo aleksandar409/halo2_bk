@@ -30,12 +30,12 @@ using namespace curve_config;
 namespace ntt {
 
   namespace {
-    // Optimized for Blackwell GB202 (sm_120) - RTX PRO 6000 WS
-    const uint32_t MAX_NUM_THREADS = 1024; // Increased from 512 for Blackwell (256KB shared mem)
-    const uint32_t MAX_THREADS_BATCH = 1024; // Matches MAX_NUM_THREADS
-    // Blackwell has 256KB shared memory vs 100KB on Ampere - can use more!
-    const uint32_t MAX_SHARED_MEM_ELEMENT_SIZE = 64; // Increased from 32 for Blackwell
-    const uint32_t MAX_SHARED_MEM = MAX_SHARED_MEM_ELEMENT_SIZE * MAX_NUM_THREADS; // = 64KB
+    // TODO: Set MAX THREADS based on GPU arch
+    const uint32_t MAX_NUM_THREADS = 512; // TODO: hotfix - should be 1024, currently limits shared memory size
+    const uint32_t MAX_THREADS_BATCH = 512;
+    // size limited by on-device memory
+    const uint32_t MAX_SHARED_MEM_ELEMENT_SIZE = 32; // TODO: occupancy calculator, hardcoded for sm_86..sm_89
+    const uint32_t MAX_SHARED_MEM = MAX_SHARED_MEM_ELEMENT_SIZE * MAX_NUM_THREADS;
 
     template <typename E>
     __global__ void reverse_order_kernel(const E* arr, E* arr_reversed, uint32_t n, uint32_t logn, uint32_t batch_size)

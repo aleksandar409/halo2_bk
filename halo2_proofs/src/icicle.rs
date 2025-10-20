@@ -500,3 +500,127 @@ pub fn inplace_scalar_sub(device_vec: &mut DeviceSlice<ScalarField>, scalar: &De
     };
     scalar_sub(scalar, d_copy, device_vec, &cfg).unwrap();
 }
+
+use icicle_core::permutation_ops::{PermutationConfig, PermutationData};
+
+/// GPU-accelerated permutation constraint evaluation
+pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
+    permutation_products: &[DeviceVec<ScalarField>],
+    fixed_cosets: &DeviceSlice<ScalarField>,
+    advice_cosets: &DeviceVec<ScalarField>,
+    instance_cosets: &DeviceVec<ScalarField>,
+    perm_cosets: &[DeviceVec<ScalarField>],
+    l0: &DeviceSlice<ScalarField>,
+    l_last: &DeviceSlice<ScalarField>,
+    l_active_row: &DeviceSlice<ScalarField>,
+    column_types: &[i32],
+    column_indices: &[i32],
+    beta: &C::Scalar,
+    gamma: &C::Scalar,
+    y: &C::Scalar,
+    delta_start: &C::Scalar,
+    delta_const: &C::Scalar,
+    extended_omega: &C::Scalar,
+    values: &mut DeviceVec<ScalarField>,
+    chunk_len: usize,
+    num_fixed: usize,
+    num_advice: usize,
+    num_instance: usize,
+    rot_scale: i32,
+    isize: i32,
+    blinding_factors: i32,
+    stream: &IcicleStream,
+) -> Result<(), String> {
+    use icicle_runtime::memory::HostSlice;
+    
+    // Upload scalar challenges
+    let d_beta = device_vec_from_c_scalars(&[*beta], stream);
+    let d_gamma = device_vec_from_c_scalars(&[*gamma], stream);
+    let d_y = device_vec_from_c_scalars(&[*y], stream);
+    let d_delta_start = device_vec_from_c_scalars(&[*delta_start], stream);
+    let d_delta_const = device_vec_from_c_scalars(&[*delta_const], stream);
+    let d_extended_omega = device_vec_from_c_scalars(&[*extended_omega], stream);
+    
+    // Upload column metadata
+    let d_column_types = {
+        let mut d = DeviceVec::device_malloc(column_types.len()).unwrap();
+        let h_slice = HostSlice::from_slice(column_types);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    
+    let d_column_indices = {
+        let mut d = DeviceVec::device_malloc(column_indices.len()).unwrap();
+        let h_slice = HostSlice::from_slice(column_indices);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    
+    // Create array of device pointers for permutation products
+    let perm_prod_ptrs: Vec<*const std::ffi::c_void> = permutation_products
+        .iter()
+        .map(|v| unsafe { v.as_ptr() as *const std::ffi::c_void })
+        .collect();
+    
+    let d_perm_prod_ptrs = {
+        let mut d = DeviceVec::device_malloc(perm_prod_ptrs.len()).unwrap();
+        let h_slice = HostSlice::from_slice(&perm_prod_ptrs);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    
+    // Create array of device pointers for perm cosets
+    let perm_coset_ptrs: Vec<*const std::ffi::c_void> = perm_cosets
+        .iter()
+        .map(|v| unsafe { v.as_ptr() as *const std::ffi::c_void })
+        .collect();
+    
+    let d_perm_coset_ptrs = {
+        let mut d = DeviceVec::device_malloc(perm_coset_ptrs.len()).unwrap();
+        let h_slice = HostSlice::from_slice(&perm_coset_ptrs);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    
+    let perm_data = unsafe {
+        PermutationData::new(
+            d_perm_prod_ptrs.as_ptr() as *const *const ScalarField,
+            fixed_cosets.as_ptr() as *const ScalarField,
+            advice_cosets.as_ptr() as *const ScalarField,
+            instance_cosets.as_ptr() as *const ScalarField,
+            d_perm_coset_ptrs.as_ptr() as *const *const ScalarField,
+            l0.as_ptr() as *const ScalarField,
+            l_last.as_ptr() as *const ScalarField,
+            l_active_row.as_ptr() as *const ScalarField,
+            d_column_types.as_ptr(),
+            d_column_indices.as_ptr(),
+            d_beta.as_ptr() as *const ScalarField,
+            d_gamma.as_ptr() as *const ScalarField,
+            d_y.as_ptr() as *const ScalarField,
+            d_delta_start.as_ptr() as *const ScalarField,
+            d_delta_const.as_ptr() as *const ScalarField,
+            d_extended_omega.as_ptr() as *const ScalarField,
+            values.len() as u32,
+            permutation_products.len() as u32,
+            chunk_len as u32,
+            perm_cosets.len() as u32,  // Total number of perm cosets
+            num_fixed as u32,
+            num_advice as u32,
+            num_instance as u32,
+            rot_scale as u32,
+            isize,
+            blinding_factors,
+        )
+    };
+    
+    let mut config = PermutationConfig::default();
+    config.stream_handle = stream.into();
+    config.is_data_on_device = true;
+    config.is_async = false;  // Force synchronous execution to ensure kernel completes before returning
+    
+    icicle_core::permutation_ops::permutation_evaluation(
+        &perm_data,
+        &config,
+        values,
+    ).map_err(|e| format!("Permutation evaluation failed: {:?}", e))
+}

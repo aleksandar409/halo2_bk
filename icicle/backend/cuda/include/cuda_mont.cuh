@@ -7,7 +7,7 @@
 #include "gpu-utils/error_handler.h"
 
 namespace montgomery {
-#define MAX_THREADS_PER_BLOCK 512
+#define MAX_THREADS_PER_BLOCK 256
 
   template <typename E, bool is_into>
   __global__ void MontgomeryKernel(const E* input, int n, E* output)
