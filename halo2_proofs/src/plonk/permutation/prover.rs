@@ -106,15 +106,56 @@ impl Argument {
                 
                 // GPU-accelerated version
                 let use_gpu = std::env::var("USE_GPU").is_ok();
+                let debug_compare = std::env::var("DEBUG_PERM_PROD").is_ok();
+                
                 if use_gpu {
-                    crate::icicle::permutation_product_accumulate(
-                        &mut modified_values,
-                        &values[column.index()],
-                        permuted_column_values,
-                        &beta,
-                        &gamma,
-                        &stream,
-                    );
+                    if debug_compare {
+                        // Debug mode: run both GPU and CPU and compare
+                        let mut gpu_values = modified_values.clone();
+                        crate::icicle::permutation_product_accumulate(
+                            &mut gpu_values,
+                            &values[column.index()],
+                            permuted_column_values,
+                            &beta,
+                            &gamma,
+                            &stream,
+                        );
+                        
+                        let mut cpu_values = modified_values.clone();
+                        parallelize(&mut cpu_values, |cpu_values, start| {
+                            for ((cpu_values, value), permuted_value) in cpu_values
+                                .iter_mut()
+                                .zip(values[column.index()][start..].iter())
+                                .zip(permuted_column_values[start..].iter())
+                            {
+                                *cpu_values *= &(*beta * permuted_value + &*gamma + value);
+                            }
+                        });
+                        
+                        // Compare first 5 values
+                        log::info!("=== DEBUG PERM PROD: Comparing GPU vs CPU ===");
+                        for i in 0..5.min(modified_values.len()) {
+                            let gpu_repr = gpu_values[i].to_repr();
+                            let cpu_repr = cpu_values[i].to_repr();
+                            let gpu_bytes = gpu_repr.as_ref();
+                            let cpu_bytes = cpu_repr.as_ref();
+                            log::info!("  [{}]: GPU[0]={}, CPU[0]={}", 
+                                       i,
+                                       u32::from_le_bytes([gpu_bytes[0], gpu_bytes[1], gpu_bytes[2], gpu_bytes[3]]),
+                                       u32::from_le_bytes([cpu_bytes[0], cpu_bytes[1], cpu_bytes[2], cpu_bytes[3]]));
+                        }
+                        
+                        modified_values = gpu_values;
+                    } else {
+                        crate::icicle::permutation_product_accumulate(
+                            &mut modified_values,
+                            &values[column.index()],
+                            permuted_column_values,
+                            &beta,
+                            &gamma,
+                            &stream,
+                        );
+                    }
                 } else {
                     // CPU fallback
                     parallelize(&mut modified_values, |modified_values, start| {
