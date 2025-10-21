@@ -94,6 +94,10 @@ impl Argument {
             // and i is the ith row of the column.
 
             let mut modified_values = vec![C::Scalar::ONE; params.n() as usize];
+            
+            // GPU configuration (shared by both loops)
+            let use_gpu = std::env::var("USE_GPU").is_ok();
+            let debug_compare = std::env::var("DEBUG_PERM_PROD").is_ok();
 
             // Iterate over each column of the permutation
             for (&column, permuted_column_values) in columns.iter().zip(permutations.iter()) {
@@ -103,10 +107,6 @@ impl Argument {
                     Any::Instance => instance,
                 };
                 let start = std::time::Instant::now();
-                
-                // GPU-accelerated version
-                let use_gpu = std::env::var("USE_GPU").is_ok();
-                let debug_compare = std::env::var("DEBUG_PERM_PROD").is_ok();
                 
                 if use_gpu {
                     if debug_compare {
