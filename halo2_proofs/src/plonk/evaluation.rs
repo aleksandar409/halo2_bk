@@ -1333,8 +1333,11 @@ pub fn evaluate<F: Field + PrimeField, B: Basis>(
     instance: &[Polynomial<F, B>],
     challenges: &[F],
 ) -> Vec<F> {
-    // Use GPU acceleration for larger domains (threshold: 2^20 points)
-    let use_gpu = std::env::var("USE_GPU_EXPR").is_ok() && size >= (1 << 20);
+    // DISABLED: GPU acceleration for expressions causes GraphEvaluator optimization mismatches
+    // The GraphEvaluator optimizes expressions differently than direct CPU evaluation
+    // This leads to different calculation sequences and incorrect results
+    // TODO: Fix GraphEvaluator to produce equivalent results, or create a direct expression compiler
+    let use_gpu = false;  // Disabled until GraphEvaluator is fixed
     let debug_compare = std::env::var("DEBUG_EXPR").is_ok();
     
     if use_gpu {
