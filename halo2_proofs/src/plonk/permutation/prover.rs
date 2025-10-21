@@ -98,7 +98,7 @@ impl Argument {
             // GPU configuration (shared by both loops)
             // DISABLED: GPU acceleration causes verification failures despite matching intermediate values
             // TODO: Investigate why verification fails even though sampled values match CPU
-            let use_gpu = false;  // std::env::var("USE_GPU_PERM_PROD").is_ok();
+            let use_gpu = std::env::var("USE_GPU_PERM_PROD").is_ok();
             let debug_compare = std::env::var("DEBUG_PERM_PROD").is_ok();
 
             // Iterate over each column of the permutation
