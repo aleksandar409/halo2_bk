@@ -789,8 +789,7 @@ pub fn evaluate_expression_gpu_raw<G: PrimeField>(
     
     // CRITICAL: Use c_scalars_from_device_vec for proper conversion
     // This converts from ICICLE's internal format to Montgomery form and downloads
-    // The generic type G is inferred from the return type
-    let results_host = c_scalars_from_device_vec(&mut d_results, &stream);
+    let results_host: Vec<G> = c_scalars_from_device_vec(&mut d_results, &stream);
     
     log::info!("GPU expr eval: Download complete");
     
