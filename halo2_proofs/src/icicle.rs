@@ -711,6 +711,26 @@ pub fn evaluate_expression_gpu_raw(
         d
     };
     
+    // Upload column pointer arrays to GPU
+    let d_fixed_ptrs = {
+        let mut d = DeviceVec::device_malloc(fixed_ptrs.len()).unwrap();
+        let h_slice = HostSlice::from_slice(fixed_ptrs);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    let d_advice_ptrs = {
+        let mut d = DeviceVec::device_malloc(advice_ptrs.len()).unwrap();
+        let h_slice = HostSlice::from_slice(advice_ptrs);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    let d_instance_ptrs = {
+        let mut d = DeviceVec::device_malloc(instance_ptrs.len()).unwrap();
+        let h_slice = HostSlice::from_slice(instance_ptrs);
+        d.copy_from_host(h_slice).unwrap();
+        d
+    };
+    
     // Create result buffer
     let mut d_results = DeviceVec::device_malloc(domain_size).unwrap();
     
@@ -719,9 +739,9 @@ pub fn evaluate_expression_gpu_raw(
     // Create ExpressionEvalData
     let eval_data = unsafe {
         ExpressionEvalData::new(
-            fixed_ptrs.as_ptr(),
-            advice_ptrs.as_ptr(),
-            instance_ptrs.as_ptr(),
+            d_fixed_ptrs.as_ptr() as *const *const ScalarField,
+            d_advice_ptrs.as_ptr() as *const *const ScalarField,
+            d_instance_ptrs.as_ptr() as *const *const ScalarField,
             d_constants.as_ptr() as *const ScalarField,
             d_challenges.as_ptr() as *const ScalarField,
             d_rotations.as_ptr(),

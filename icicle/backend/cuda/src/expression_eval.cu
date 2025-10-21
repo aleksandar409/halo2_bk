@@ -75,6 +75,12 @@ __global__ void expression_eval_kernel(
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= domain_size) return;
     
+    // Debug: print first thread info
+    if (idx == 0) {
+        printf("[KERNEL] Thread 0: num_fixed=%u, num_advice=%u, num_instance=%u, num_rotations=%u, num_calcs=%u\n",
+               num_fixed, num_advice, num_instance, num_rotations, num_calculations);
+    }
+    
     // Use dynamically allocated local array for intermediates (stored in local/register memory)
     // Note: Maximum intermediates is typically < 100, so this is safe
     S intermediates[256];  // Max intermediates allowed
