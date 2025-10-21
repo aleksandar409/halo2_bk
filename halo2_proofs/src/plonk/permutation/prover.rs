@@ -96,10 +96,7 @@ impl Argument {
             let mut modified_values = vec![C::Scalar::ONE; params.n() as usize];
             
             // GPU configuration (shared by both loops)
-            // DISABLED: GPU acceleration causes verification failures despite matching intermediate values
-            // TODO: Investigate why verification fails even though sampled values match CPU
             let use_gpu = std::env::var("USE_GPU_PERM_PROD").is_ok();
-            let debug_compare = std::env::var("DEBUG_PERM_PROD").is_ok();
 
             // Iterate over each column of the permutation
             for (&column, permuted_column_values) in columns.iter().zip(permutations.iter()) {
@@ -111,66 +108,14 @@ impl Argument {
                 let start = std::time::Instant::now();
                 
                 if use_gpu {
-                    if debug_compare {
-                        // Debug mode: run both GPU and CPU and compare
-                        let mut gpu_values = modified_values.clone();
-                        crate::icicle::permutation_product_accumulate(
-                            &mut gpu_values,
-                            &values[column.index()],
-                            permuted_column_values,
-                            &beta,
-                            &gamma,
-                            &stream,
-                        );
-                        
-                        let mut cpu_values = modified_values.clone();
-                        parallelize(&mut cpu_values, |cpu_values, start| {
-                            for ((cpu_values, value), permuted_value) in cpu_values
-                                .iter_mut()
-                                .zip(values[column.index()][start..].iter())
-                                .zip(permuted_column_values[start..].iter())
-                            {
-                                *cpu_values *= &(*beta * permuted_value + &*gamma + value);
-                            }
-                        });
-                        
-                        // Compare more values to catch any late-stage divergence
-                        log::info!("=== DEBUG PERM PROD: Comparing GPU vs CPU ===");
-                        let mut mismatches = 0;
-                        for i in 0..100.min(modified_values.len()) {
-                            let gpu_repr = gpu_values[i].to_repr();
-                            let cpu_repr = cpu_values[i].to_repr();
-                            let gpu_bytes = gpu_repr.as_ref();
-                            let cpu_bytes = cpu_repr.as_ref();
-                            let gpu_u32 = u32::from_le_bytes([gpu_bytes[0], gpu_bytes[1], gpu_bytes[2], gpu_bytes[3]]);
-                            let cpu_u32 = u32::from_le_bytes([cpu_bytes[0], cpu_bytes[1], cpu_bytes[2], cpu_bytes[3]]);
-                            
-                            if gpu_u32 != cpu_u32 {
-                                mismatches += 1;
-                                if mismatches <= 10 {
-                                    log::error!("  [{}]: GPU[0]={}, CPU[0]={} ✗ MISMATCH", i, gpu_u32, cpu_u32);
-                                }
-                            } else if i < 5 {
-                                log::info!("  [{}]: GPU[0]={}, CPU[0]={} ✓", i, gpu_u32, cpu_u32);
-                            }
-                        }
-                        if mismatches > 0 {
-                            log::error!("=== TOTAL MISMATCHES: {} / {} ===", mismatches, 100.min(modified_values.len()));
-                        } else {
-                            log::info!("=== ALL 100 VALUES MATCH ===");
-                        }
-                        
-                        modified_values = gpu_values;
-                    } else {
-                        crate::icicle::permutation_product_accumulate(
-                            &mut modified_values,
-                            &values[column.index()],
-                            permuted_column_values,
-                            &beta,
-                            &gamma,
-                            &stream,
-                        );
-                    }
+                    crate::icicle::permutation_product_accumulate(
+                        &mut modified_values,
+                        &values[column.index()],
+                        permuted_column_values,
+                        &beta,
+                        &gamma,
+                        &stream,
+                    );
                 } else {
                     // CPU fallback
                     parallelize(&mut modified_values, |modified_values, start| {
@@ -200,69 +145,15 @@ impl Argument {
                 let start = std::time::Instant::now();
                 
                 if use_gpu {
-                    if debug_compare {
-                        // Debug mode: run both GPU and CPU and compare
-                        let mut gpu_values = modified_values.clone();
-                        crate::icicle::permutation_product_accumulate_with_powers(
-                            &mut gpu_values,
-                            &values[column.index()],
-                            &deltaomega,
-                            &omega,
-                            &beta,
-                            &gamma,
-                            &stream,
-                        );
-                        
-                        let mut cpu_values = modified_values.clone();
-                        parallelize(&mut cpu_values, |cpu_values, start| {
-                            let mut deltaomega_local = deltaomega * &omega.pow_vartime([start as u64, 0, 0, 0]);
-                            for (cpu_values, value) in cpu_values
-                                .iter_mut()
-                                .zip(values[column.index()][start..].iter())
-                            {
-                                *cpu_values *= &(deltaomega_local * &*beta + &*gamma + value);
-                                deltaomega_local *= &omega;
-                            }
-                        });
-                        
-                        // Compare more values to catch any late-stage divergence
-                        log::info!("=== DEBUG PERM PROD 2: Comparing GPU vs CPU ===");
-                        let mut mismatches = 0;
-                        for i in 0..100.min(modified_values.len()) {
-                            let gpu_repr = gpu_values[i].to_repr();
-                            let cpu_repr = cpu_values[i].to_repr();
-                            let gpu_bytes = gpu_repr.as_ref();
-                            let cpu_bytes = cpu_repr.as_ref();
-                            let gpu_u32 = u32::from_le_bytes([gpu_bytes[0], gpu_bytes[1], gpu_bytes[2], gpu_bytes[3]]);
-                            let cpu_u32 = u32::from_le_bytes([cpu_bytes[0], cpu_bytes[1], cpu_bytes[2], cpu_bytes[3]]);
-                            
-                            if gpu_u32 != cpu_u32 {
-                                mismatches += 1;
-                                if mismatches <= 10 {
-                                    log::error!("  [{}]: GPU[0]={}, CPU[0]={} ✗ MISMATCH", i, gpu_u32, cpu_u32);
-                                }
-                            } else if i < 5 {
-                                log::info!("  [{}]: GPU[0]={}, CPU[0]={} ✓", i, gpu_u32, cpu_u32);
-                            }
-                        }
-                        if mismatches > 0 {
-                            log::error!("=== TOTAL MISMATCHES: {} / {} ===", mismatches, 100.min(modified_values.len()));
-                        } else {
-                            log::info!("=== ALL 100 VALUES MATCH ===");
-                        }
-                        
-                        modified_values = gpu_values;
-                    } else {
-                        crate::icicle::permutation_product_accumulate_with_powers(
-                            &mut modified_values,
-                            &values[column.index()],
-                            &deltaomega,
-                            &omega,
-                            &beta,
-                            &gamma,
-                            &stream,
-                        );
-                    }
+                    crate::icicle::permutation_product_accumulate_with_powers(
+                        &mut modified_values,
+                        &values[column.index()],
+                        &deltaomega,
+                        &omega,
+                        &beta,
+                        &gamma,
+                        &stream,
+                    );
                 } else {
                     parallelize(&mut modified_values, |modified_values, start| {
                         let mut deltaomega_local = deltaomega * &omega.pow_vartime([start as u64, 0, 0, 0]);
