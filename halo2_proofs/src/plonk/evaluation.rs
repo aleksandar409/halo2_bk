@@ -1472,6 +1472,12 @@ fn try_evaluate_gpu<F: Field + PrimeField, B: Basis>(
     let mut graph = GraphEvaluator::<halo2curves::bn256::G1Affine>::default();
     let _result = graph.add_expression(bn254_expression);
     
+    // Skip GPU for very simple expressions (1-2 calculations)
+    // These are often just Store operations and the graph optimization might not match CPU
+    if graph.calculations.len() <= 2 {
+        return None;  // Use CPU for simple expressions
+    }
+    
     // Create a dedicated stream for this evaluation to avoid interference
     let mut stream = IcicleStream::create().ok()?;
     
