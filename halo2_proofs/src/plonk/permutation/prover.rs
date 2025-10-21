@@ -111,8 +111,8 @@ impl Argument {
                         &mut modified_values,
                         &values[column.index()],
                         permuted_column_values,
-                        beta,
-                        gamma,
+                        &beta,
+                        &gamma,
                         &stream,
                     );
                 } else {

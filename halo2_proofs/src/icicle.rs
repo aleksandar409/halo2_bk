@@ -473,17 +473,21 @@ pub fn permutation_product_accumulate<G: PrimeField>(
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
     
+    // Create mutable scalar references
+    let mut beta_scalar = icicle_beta;
+    let mut gamma_scalar = icicle_gamma;
+    
     // Compute: temp = beta * permuted[i]
-    scalar_mul(&mut d_temp[..], &d_permuted[..], &icicle_beta, &cfg).unwrap();
+    scalar_mul(&d_permuted[..], &mut beta_scalar, &mut d_temp[..], &cfg).unwrap();
     
     // temp += gamma
-    scalar_add(&mut d_temp[..], &d_temp[..], &icicle_gamma, &cfg).unwrap();
+    scalar_add(&d_temp[..], &mut gamma_scalar, &mut d_temp[..], &cfg).unwrap();
     
     // temp += column[i]
-    add_scalars(&mut d_temp[..], &d_temp[..], &d_column[..], &cfg).unwrap();
+    add_scalars(&d_temp[..], &d_column[..], &mut d_temp[..], &cfg).unwrap();
     
     // modified[i] *= temp[i]
-    mul_scalars(&mut d_modified[..], &d_modified[..], &d_temp[..], &cfg).unwrap();
+    mul_scalars(&d_modified[..], &d_temp[..], &mut d_modified[..], &cfg).unwrap();
     
     // Download result
     let result: Vec<G> = c_scalars_from_device_vec(&mut d_modified, stream);
