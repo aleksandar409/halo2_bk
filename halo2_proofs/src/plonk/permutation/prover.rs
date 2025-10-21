@@ -144,29 +144,19 @@ impl Argument {
                 };
                 let start = std::time::Instant::now();
                 
-                if use_gpu {
-                    crate::icicle::permutation_product_accumulate_with_powers(
-                        &mut modified_values,
-                        &values[column.index()],
-                        &deltaomega,
-                        &omega,
-                        &beta,
-                        &gamma,
-                        &stream,
-                    );
-                } else {
-                    parallelize(&mut modified_values, |modified_values, start| {
-                        let mut deltaomega_local = deltaomega * &omega.pow_vartime([start as u64, 0, 0, 0]);
-                        for (modified_values, value) in modified_values
-                            .iter_mut()
-                            .zip(values[column.index()][start..].iter())
-                        {
-                            // Multiply by p_j(\omega^i) + \delta^j \omega^i \beta
-                            *modified_values *= &(deltaomega_local * &*beta + &*gamma + value);
-                            deltaomega_local *= &omega;
-                        }
-                    });
-                }
+                // NOTE: GPU disabled for Loop 2 due to power sequence generation overhead
+                // Generating omega^i for i=0..2M is sequential and slower on GPU than parallel CPU
+                parallelize(&mut modified_values, |modified_values, start| {
+                    let mut deltaomega_local = deltaomega * &omega.pow_vartime([start as u64, 0, 0, 0]);
+                    for (modified_values, value) in modified_values
+                        .iter_mut()
+                        .zip(values[column.index()][start..].iter())
+                    {
+                        // Multiply by p_j(\omega^i) + \delta^j \omega^i \beta
+                        *modified_values *= &(deltaomega_local * &*beta + &*gamma + value);
+                        deltaomega_local *= &omega;
+                    }
+                });
                 
                 log::info!("Parall time ::: 2 ::: {:?}", start.elapsed());
                 deltaomega *= &<C::Scalar as PrimeField>::DELTA;
