@@ -378,10 +378,18 @@ impl<C: CurveAffine> Evaluator<C> {
                     let instance: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = instance
                         .par_iter()
                         .map(|poly| {
+                            let start = std::time::Instant::now();
                             let mut stream = IcicleStream::create().unwrap();
+                            log::info!("evaluate_h 1 - create stream : {:?}", start.elapsed());
+                            let start = std::time::Instant::now();
                             let result = domain.coeff_to_extended(poly, &stream);
+                            log::info!("evaluate_h 1 - coeff_to_extended : {:?}", start.elapsed());
+                            let start = std::time::Instant::now();
                             stream.synchronize().unwrap();
+                            log::info!("evaluate_h 1 - synchronize : {:?}", start.elapsed());
+                            let start = std::time::Instant::now();
                             stream.destroy().unwrap();
+                            log::info!("evaluate_h 1 - destroy : {:?}", start.elapsed());
                             result
                         })
                         .collect();
@@ -394,10 +402,18 @@ impl<C: CurveAffine> Evaluator<C> {
                     let advice: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = advice
                         .par_iter()
                         .map(|poly| {
+                            let start = std::time::Instant::now();
                             let mut stream = IcicleStream::create().unwrap();
+                            log::info!("evaluate_h 2 - create stream : {:?}", start.elapsed());
+                            let start = std::time::Instant::now();
                             let result = domain.coeff_to_extended(poly, &stream);
+                            log::info!("evaluate_h 2 - coeff_to_extended : {:?}", start.elapsed());
+                            let start = std::time::Instant::now();
                             stream.synchronize().unwrap();
+                            log::info!("evaluate_h 2 - synchronize : {:?}", start.elapsed());
+                            let start = std::time::Instant::now();
                             stream.destroy().unwrap();
+                            log::info!("evaluate_h 2 - destroy : {:?}", start.elapsed());
                             result
                         })
                         .collect();
