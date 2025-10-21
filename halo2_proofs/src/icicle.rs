@@ -780,6 +780,9 @@ pub fn evaluate_expression_gpu_raw(
         }
     }
     
+    // CRITICAL: Synchronize stream before downloading results
+    stream.synchronize().map_err(|_| "Stream synchronize failed".to_string())?;
+    
     log::info!("GPU expr eval: Downloading results...");
     
     // Download results

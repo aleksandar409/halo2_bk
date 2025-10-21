@@ -1455,7 +1455,8 @@ fn try_evaluate_gpu<F: Field + PrimeField, B: Basis>(
     let mut graph = GraphEvaluator::<halo2curves::bn256::G1Affine>::default();
     let _result = graph.add_expression(bn254_expression);
     
-    let stream = IcicleStream::default();
+    // Create a dedicated stream for this evaluation to avoid interference
+    let stream = IcicleStream::create().ok()?;
     
     // Upload fixed columns to GPU
     let d_fixed_columns: Vec<DeviceVec<ScalarField>> = bn254_fixed
@@ -1538,9 +1539,15 @@ fn try_evaluate_gpu<F: Field + PrimeField, B: Basis>(
             let result: Vec<F> = unsafe {
                 std::mem::transmute(bn254_result)
             };
+            
+            // Clean up stream
+            let _ = stream.destroy();
+            
             Some(result)
         }
         Err(_e) => {
+            // Clean up stream
+            let _ = stream.destroy();
             None  // GPU failed, fallback to CPU
         }
     }
