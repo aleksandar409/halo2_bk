@@ -482,8 +482,8 @@ pub fn permutation_product_accumulate<G: PrimeField>(
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
     
-    // Step 1: temp = permuted * beta
-    scalar_mul(&d_permuted[..], &d_beta[..], &mut d_temp[..], &cfg).unwrap();
+    // Step 1: temp = beta * permuted (scalar FIRST, then array)
+    scalar_mul(&d_beta[..], &d_permuted[..], &mut d_temp[..], &cfg).unwrap();
     
     // Step 2: temp += gamma (in-place)
     inplace_scalar_add(&mut d_temp[..], &d_gamma[..], stream);
