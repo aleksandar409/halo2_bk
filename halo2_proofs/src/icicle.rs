@@ -781,14 +781,31 @@ pub fn evaluate_expression_gpu_raw(
     }
     
     // CRITICAL: Synchronize stream before downloading results
+    log::info!("GPU expr eval: Synchronizing stream before download...");
     stream.synchronize().map_err(|_| "Stream synchronize failed".to_string())?;
+    log::info!("GPU expr eval: Stream synchronized successfully");
     
     log::info!("GPU expr eval: Downloading results...");
     
-    // Download results
+    // Download results using async copy on the same stream for proper synchronization
     let mut results_host = vec![ScalarField::zero(); domain_size];
     let h_slice = HostSlice::from_mut_slice(&mut results_host);
-    d_results.copy_to_host(h_slice).unwrap();
+    d_results.copy_to_host_async(h_slice, &stream).map_err(|_| "Copy to host failed".to_string())?;
+    
+    // CRITICAL: Synchronize again after the copy to ensure data is fully transferred
+    log::info!("GPU expr eval: Synchronizing stream after download...");
+    stream.synchronize().map_err(|_| "Stream synchronize after copy failed".to_string())?;
+    log::info!("GPU expr eval: Download synchronized successfully");
+    
+    // Debug: Print first few results to verify data transfer
+    if domain_size > 0 && std::env::var("DEBUG_EXPR").is_ok() {
+        log::info!("GPU expr eval: First 5 downloaded ScalarField values:");
+        for i in 0..5.min(domain_size) {
+            let bytes: &[u8; 32] = unsafe { std::mem::transmute(&results_host[i]) };
+            let first_u32 = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+            log::info!("  Downloaded ScalarField[{}]: first_u32={}", i, first_u32);
+        }
+    }
     
     log::info!("GPU expr eval: Complete!");
     Ok(results_host)

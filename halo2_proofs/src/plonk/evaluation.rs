@@ -1346,17 +1346,29 @@ pub fn evaluate<F: Field + PrimeField, B: Basis>(
                 let cpu_result = evaluate_cpu(expression, size, rot_scale, fixed, advice, instance, challenges);
                 
                 // Compare first 5 values
+                let mut mismatches = 0;
                 for i in 0..5.min(size) {
                     let gpu_repr = gpu_result[i].to_repr();
                     let cpu_repr = cpu_result[i].to_repr();
                     let gpu_bytes = gpu_repr.as_ref();
                     let cpu_bytes = cpu_repr.as_ref();
-                    log::info!("EXPR[{}]: GPU[0]={}, CPU[0]={}", 
-                               i,
-                               u32::from_le_bytes([gpu_bytes[0], gpu_bytes[1], gpu_bytes[2], gpu_bytes[3]]),
-                               u32::from_le_bytes([cpu_bytes[0], cpu_bytes[1], cpu_bytes[2], cpu_bytes[3]]));
+                    let gpu_u32 = u32::from_le_bytes([gpu_bytes[0], gpu_bytes[1], gpu_bytes[2], gpu_bytes[3]]);
+                    let cpu_u32 = u32::from_le_bytes([cpu_bytes[0], cpu_bytes[1], cpu_bytes[2], cpu_bytes[3]]);
+                    
+                    let match_status = if gpu_u32 == cpu_u32 { "✓ MATCH" } else { "✗ MISMATCH" };
+                    log::info!("EXPR[{}]: GPU[0]={}, CPU[0]={} {}", 
+                               i, gpu_u32, cpu_u32, match_status);
+                    
+                    if gpu_u32 != cpu_u32 {
+                        mismatches += 1;
+                    }
                 }
-                log::info!("=== DEBUG: Comparison complete ===");
+                
+                if mismatches == 0 {
+                    log::info!("=== DEBUG: ✓ ALL VALUES MATCH! ===");
+                } else {
+                    log::error!("=== DEBUG: ✗ {} VALUES MISMATCH! ===", mismatches);
+                }
             }
             return gpu_result;
         }
