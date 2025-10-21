@@ -183,17 +183,72 @@ impl Argument {
                     Any::Instance => instance,
                 };
                 let start = std::time::Instant::now();
-                parallelize(&mut modified_values, |modified_values, start| {
-                    let mut deltaomega = deltaomega * &omega.pow_vartime([start as u64, 0, 0, 0]);
-                    for (modified_values, value) in modified_values
-                        .iter_mut()
-                        .zip(values[column.index()][start..].iter())
-                    {
-                        // Multiply by p_j(\omega^i) + \delta^j \omega^i \beta
-                        *modified_values *= &(deltaomega * &*beta + &*gamma + value);
-                        deltaomega *= &omega;
+                
+                if use_gpu {
+                    if debug_compare {
+                        // Debug mode: run both GPU and CPU and compare
+                        let mut gpu_values = modified_values.clone();
+                        crate::icicle::permutation_product_accumulate_with_powers(
+                            &mut gpu_values,
+                            &values[column.index()],
+                            &deltaomega,
+                            &omega,
+                            &beta,
+                            &gamma,
+                            &stream,
+                        );
+                        
+                        let mut cpu_values = modified_values.clone();
+                        parallelize(&mut cpu_values, |cpu_values, start| {
+                            let mut deltaomega_local = deltaomega * &omega.pow_vartime([start as u64, 0, 0, 0]);
+                            for (cpu_values, value) in cpu_values
+                                .iter_mut()
+                                .zip(values[column.index()][start..].iter())
+                            {
+                                *cpu_values *= &(deltaomega_local * &*beta + &*gamma + value);
+                                deltaomega_local *= &omega;
+                            }
+                        });
+                        
+                        // Compare first 5 values
+                        log::info!("=== DEBUG PERM PROD 2: Comparing GPU vs CPU ===");
+                        for i in 0..5.min(modified_values.len()) {
+                            let gpu_repr = gpu_values[i].to_repr();
+                            let cpu_repr = cpu_values[i].to_repr();
+                            let gpu_bytes = gpu_repr.as_ref();
+                            let cpu_bytes = cpu_repr.as_ref();
+                            log::info!("  [{}]: GPU[0]={}, CPU[0]={}", 
+                                       i,
+                                       u32::from_le_bytes([gpu_bytes[0], gpu_bytes[1], gpu_bytes[2], gpu_bytes[3]]),
+                                       u32::from_le_bytes([cpu_bytes[0], cpu_bytes[1], cpu_bytes[2], cpu_bytes[3]]));
+                        }
+                        
+                        modified_values = gpu_values;
+                    } else {
+                        crate::icicle::permutation_product_accumulate_with_powers(
+                            &mut modified_values,
+                            &values[column.index()],
+                            &deltaomega,
+                            &omega,
+                            &beta,
+                            &gamma,
+                            &stream,
+                        );
                     }
-                });
+                } else {
+                    parallelize(&mut modified_values, |modified_values, start| {
+                        let mut deltaomega_local = deltaomega * &omega.pow_vartime([start as u64, 0, 0, 0]);
+                        for (modified_values, value) in modified_values
+                            .iter_mut()
+                            .zip(values[column.index()][start..].iter())
+                        {
+                            // Multiply by p_j(\omega^i) + \delta^j \omega^i \beta
+                            *modified_values *= &(deltaomega_local * &*beta + &*gamma + value);
+                            deltaomega_local *= &omega;
+                        }
+                    });
+                }
+                
                 log::info!("Parall time ::: 2 ::: {:?}", start.elapsed());
                 deltaomega *= &<C::Scalar as PrimeField>::DELTA;
             }

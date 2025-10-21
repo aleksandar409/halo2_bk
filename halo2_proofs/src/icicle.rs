@@ -445,6 +445,29 @@ pub fn inplace_add(device_vec: &mut DeviceSlice<ScalarField>, other: &DeviceSlic
     add_scalars(d_copy, other, device_vec, &cfg).unwrap();
 }
 
+/// GPU-accelerated permutation product accumulation with power sequence
+/// Computes: modified_values[i] *= (deltaomega * omega^i * beta + gamma + column[i])
+pub fn permutation_product_accumulate_with_powers<G: PrimeField>(
+    modified_values: &mut [G],
+    column_values: &[G],
+    deltaomega: &G,
+    omega: &G,
+    beta: &G,
+    gamma: &G,
+    stream: &IcicleStream,
+) {
+    let n = modified_values.len();
+    
+    // Generate power sequence: deltaomega * omega^i for i = 0..n
+    let mut powers = vec![*deltaomega];
+    for i in 1..n {
+        powers.push(powers[i-1] * omega);
+    }
+    
+    // Now use the regular accumulate function with powers as "permuted_values"
+    permutation_product_accumulate(modified_values, column_values, &powers, beta, gamma, stream);
+}
+
 /// GPU-accelerated permutation product accumulation
 /// Computes: modified_values[i] *= (beta * permuted[i] + gamma + column[i])
 pub fn permutation_product_accumulate<G: PrimeField>(
