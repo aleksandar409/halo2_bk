@@ -889,7 +889,8 @@ impl<C: CurveAffine> Evaluator<C> {
                                         );
 
                                         let mut cfg = GateOpsConfig::default();
-
+                                        cfg.is_async = true;
+                                        cfg.stream_handle = (&stream).into();
                                         cfg.is_fixed_on_device = true;
                                         cfg.is_advice_on_device = true;
                                         cfg.is_instance_on_device = true;
@@ -958,6 +959,8 @@ impl<C: CurveAffine> Evaluator<C> {
                                     );
 
                                     let mut cfg = GateOpsConfig::default();
+                                    cfg.is_async = true;
+                                    cfg.stream_handle = (&stream).into();
                                     cfg.is_fixed_on_device = true;
                                     cfg.is_advice_on_device = true;
                                     cfg.is_instance_on_device = true;
