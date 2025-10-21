@@ -1528,9 +1528,14 @@ fn try_evaluate_gpu<F: Field + PrimeField, B: Basis>(
     ) {
         Ok(scalar_result) => {
             // Convert ScalarField back to Bn254Scalar
+            // We need to convert through the byte representation to avoid layout issues
             let bn254_result: Vec<Bn254Scalar> = scalar_result.iter().map(|s| {
-                let s_ref: &Bn254Scalar = unsafe { std::mem::transmute(s) };
-                *s_ref
+                // Convert ICICLE ScalarField to bytes
+                let bytes: &[u8; 32] = unsafe { std::mem::transmute(s) };
+                // Convert bytes to halo2curves Bn254Scalar
+                let mut repr = <Bn254Scalar as PrimeField>::Repr::default();
+                repr.as_mut().copy_from_slice(bytes);
+                Bn254Scalar::from_repr(repr).unwrap()
             }).collect();
             // SAFETY: Transmute result back to F
             let result: Vec<F> = unsafe {
