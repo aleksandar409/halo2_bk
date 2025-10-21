@@ -730,6 +730,7 @@ pub fn evaluate_expression_gpu_raw(
             d_val_types.as_ptr(),
             d_val_indices.as_ptr(),
             domain_size as u32,
+            domain_size as u32,  // column_len = domain_size for regular domain
             num_fixed as u32,
             num_advice as u32,
             num_instance as u32,

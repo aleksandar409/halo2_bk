@@ -60,6 +60,7 @@ __global__ void expression_eval_kernel(
     const uint32_t* value_indices,
     S* results,
     uint32_t domain_size,
+    uint32_t column_len,  // Length of each column
     uint32_t num_fixed,
     uint32_t num_advice,
     uint32_t num_instance,
@@ -107,16 +108,34 @@ __global__ void expression_eval_kernel(
             
             switch (vtype) {
                 case 0: // Constant
+                    if (idx0 >= num_constants) return S::zero();
                     return constants[idx0];
                 case 1: // Intermediate
+                    if (idx0 >= num_intermediates) return S::zero();
                     return intermediates[idx0];
                 case 2: // Fixed - idx0=column, idx1=rotation
-                    return fixed_columns[idx0][rotation_indices[idx1]];
+                    if (idx0 >= num_fixed || idx1 >= num_rotations) return S::zero();
+                    {
+                        int rot_idx = rotation_indices[idx1];
+                        if (rot_idx < 0 || rot_idx >= column_len) return S::zero();
+                        return fixed_columns[idx0][rot_idx];
+                    }
                 case 3: // Advice - idx0=column, idx1=rotation
-                    return advice_columns[idx0][rotation_indices[idx1]];
+                    if (idx0 >= num_advice || idx1 >= num_rotations) return S::zero();
+                    {
+                        int rot_idx = rotation_indices[idx1];
+                        if (rot_idx < 0 || rot_idx >= column_len) return S::zero();
+                        return advice_columns[idx0][rot_idx];
+                    }
                 case 4: // Instance - idx0=column, idx1=rotation
-                    return instance_columns[idx0][rotation_indices[idx1]];
+                    if (idx0 >= num_instance || idx1 >= num_rotations) return S::zero();
+                    {
+                        int rot_idx = rotation_indices[idx1];
+                        if (rot_idx < 0 || rot_idx >= column_len) return S::zero();
+                        return instance_columns[idx0][rot_idx];
+                    }
                 case 5: // Challenge
+                    if (idx0 >= num_challenges) return S::zero();
                     return challenges[idx0];
                 default:
                     return S::zero();
@@ -191,6 +210,7 @@ cudaError_t expression_evaluation_cuda(
     const uint32_t* d_value_indices,
     S* d_results,
     uint32_t domain_size,
+    uint32_t column_len,
     uint32_t num_fixed,
     uint32_t num_advice,
     uint32_t num_instance,
@@ -219,6 +239,7 @@ cudaError_t expression_evaluation_cuda(
         d_value_indices,
         d_results,
         domain_size,
+        column_len,
         num_fixed,
         num_advice,
         num_instance,
@@ -288,6 +309,7 @@ namespace {
         eval_data.value_indices,
         results,
         eval_data.domain_size,
+        eval_data.column_len,
         eval_data.num_fixed,
         eval_data.num_advice,
         eval_data.num_instance,
