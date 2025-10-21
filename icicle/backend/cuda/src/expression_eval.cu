@@ -79,6 +79,10 @@ __global__ void expression_eval_kernel(
     if (idx == 0) {
         printf("[KERNEL] Thread 0: num_fixed=%u, num_advice=%u, num_instance=%u, num_rotations=%u, num_calcs=%u\n",
                num_fixed, num_advice, num_instance, num_rotations, num_calculations);
+        printf("[KERNEL] Thread 0: num_constants=%u, num_challenges=%u, num_intermediates=%u\n",
+               num_constants, num_challenges, num_intermediates);
+        printf("[KERNEL] Thread 0: column_len=%u, domain_size=%u, rot_scale=%d, isize=%d\n",
+               column_len, domain_size, rot_scale, isize);
     }
     
     // Use dynamically allocated local array for intermediates (stored in local/register memory)
@@ -104,6 +108,11 @@ __global__ void expression_eval_kernel(
         uint8_t calc_type = calculations[calc_idx];
         uint32_t target = targets[calc_idx];
         
+        // Debug first thread
+        if (idx == 0) {
+            printf("[KERNEL CALC %d] calc_type=%u, target=%u\n", calc_idx, calc_type, target);
+        }
+        
         // Get operand values based on value_type
         auto get_value = [&](int operand_idx) -> S {
             uint8_t vtype = value_types[calc_idx * 2 + operand_idx];
@@ -111,6 +120,11 @@ __global__ void expression_eval_kernel(
             int base_idx = (calc_idx * 2 + operand_idx) * 2;
             uint32_t idx0 = value_indices[base_idx];
             uint32_t idx1 = value_indices[base_idx + 1];
+            
+            if (idx == 0) {
+                printf("[KERNEL CALC %d OP %d] vtype=%u, idx0=%u, idx1=%u\n", 
+                       calc_idx, operand_idx, vtype, idx0, idx1);
+            }
             
             switch (vtype) {
                 case 0: // Constant
@@ -188,6 +202,14 @@ __global__ void expression_eval_kernel(
         }
         
         intermediates[target] = result_value;
+        
+        // Debug: print result for first thread
+        if (idx == 0 && calc_idx < 5) {
+            // Print first 4 bytes of the result in little-endian format
+            uint32_t* result_bytes = (uint32_t*)&result_value;
+            printf("[KERNEL CALC %d] result[0]=%u (stored in intermediate[%u])\n", 
+                   calc_idx, result_bytes[0], target);
+        }
     }
     
     // The final result is the last intermediate value
