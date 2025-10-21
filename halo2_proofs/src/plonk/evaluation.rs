@@ -487,7 +487,7 @@ impl<C: CurveAffine> Evaluator<C> {
                 cfg.is_previous_value_on_device = true;
                 cfg.is_result_on_device = true;
 
-                // let start = std::time::Instant::now();
+                let start = std::time::Instant::now();
                 
                 gate_evaluation(
                     &gate_data,
@@ -497,7 +497,7 @@ impl<C: CurveAffine> Evaluator<C> {
                     &cfg,
                 )
                 .unwrap();
-                // log::info!("evaluate_h gate evaluation time 1 : {:?}", start.elapsed());
+                log::info!("evaluate_h gate evaluation time 1 : {:?}", start.elapsed());
     
                 let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_result, &IcicleStream::default());
     
@@ -786,7 +786,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                         cfg.is_previous_value_on_device = true;
                                         cfg.is_result_on_device = true;
 
-                                        // let start = std::time::Instant::now();
+                                        let start = std::time::Instant::now();
                                         gate_evaluation(
                                             &gate_data,
                                             &calculation_data,
@@ -795,7 +795,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                             &cfg,
                                         )
                                         .unwrap();
-                                        // log::info!("evaluate_h gate evaluation time 2 : {:?}", start.elapsed());
+                                        log::info!("evaluate_h gate evaluation time 2 : {:?}", start.elapsed());
 
                                         let cfg = VecOpsConfig::default();
                                         inplace_invert(&mut d_result, &stream);
@@ -889,14 +889,15 @@ impl<C: CurveAffine> Evaluator<C> {
                                         );
 
                                         let mut cfg = GateOpsConfig::default();
-
+                                        cfg.is_async = true;
+                                        cfg.stream_handle = (&stream).into();
                                         cfg.is_fixed_on_device = true;
                                         cfg.is_advice_on_device = true;
                                         cfg.is_instance_on_device = true;
                                         cfg.is_previous_value_on_device = true;
                                         cfg.is_result_on_device = true;
 
-                                        // let start = std::time::Instant::now();
+                                        let start = std::time::Instant::now();
                                         gate_evaluation(
                                             &gate_data,
                                             &calculation_data,
@@ -905,7 +906,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                             &cfg,
                                         )
                                         .unwrap();
-                                        // log::info!("evaluate_h gate evaluation time 3 : {:?}", start.elapsed());
+                                        log::info!("evaluate_h gate evaluation time 3 : {:?}", start.elapsed());
 
                                         inplace_mul(&mut d_inputs_prods, &d_result, &stream);
                                     });
@@ -958,6 +959,8 @@ impl<C: CurveAffine> Evaluator<C> {
                                     );
 
                                     let mut cfg = GateOpsConfig::default();
+                                    cfg.is_async = true;
+                                    cfg.stream_handle = (&stream).into();
                                     cfg.is_fixed_on_device = true;
                                     cfg.is_advice_on_device = true;
                                     cfg.is_instance_on_device = true;
@@ -966,7 +969,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                     let mut d_table_values =
                                         DeviceVec::device_malloc_async(values.len(), &stream).unwrap();
 
-                                    // let start = std::time::Instant::now();
+                                    let start = std::time::Instant::now();
                                     gate_evaluation(
                                         &gate_data,
                                         &calculation_data,
@@ -975,7 +978,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                         &cfg,
                                     )
                                     .unwrap();
-                                    // log::info!("evaluate_h gate evaluation time 4 : {:?}", start.elapsed());
+                                    log::info!("evaluate_h gate evaluation time 4 : {:?}", start.elapsed());
 
                                     d_table_values
                                 };
