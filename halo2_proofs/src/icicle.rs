@@ -785,17 +785,13 @@ pub fn evaluate_expression_gpu_raw(
     stream.synchronize().map_err(|_| "Stream synchronize failed".to_string())?;
     log::info!("GPU expr eval: Stream synchronized successfully");
     
-    log::info!("GPU expr eval: Downloading results...");
+    log::info!("GPU expr eval: Converting and downloading results...");
     
-    // Download results using async copy on the same stream for proper synchronization
-    let mut results_host = vec![ScalarField::zero(); domain_size];
-    let h_slice = HostSlice::from_mut_slice(&mut results_host);
-    d_results.copy_to_host_async(h_slice, &stream).map_err(|_| "Copy to host failed".to_string())?;
+    // CRITICAL: Use c_scalars_from_device_vec for proper conversion
+    // This converts from ICICLE's internal format to Montgomery form and downloads
+    let results_host: Vec<ScalarField> = c_scalars_from_device_vec(&mut d_results, &stream);
     
-    // CRITICAL: Synchronize again after the copy to ensure data is fully transferred
-    log::info!("GPU expr eval: Synchronizing stream after download...");
-    stream.synchronize().map_err(|_| "Stream synchronize after copy failed".to_string())?;
-    log::info!("GPU expr eval: Download synchronized successfully");
+    log::info!("GPU expr eval: Download complete");
     
     // Debug: Print first few results to verify data transfer
     if domain_size > 0 && std::env::var("DEBUG_EXPR").is_ok() {

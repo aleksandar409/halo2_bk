@@ -1546,12 +1546,10 @@ fn try_evaluate_gpu<F: Field + PrimeField, B: Basis>(
     ) {
         Ok(scalar_result) => {
             // Convert ScalarField back to Bn254Scalar
-            // ScalarField and Bn254Scalar have the same memory layout (32 bytes in Montgomery form)
-            // so we can directly transmute
-            let bn254_result: Vec<Bn254Scalar> = scalar_result.iter().map(|s| {
-                let s_ref: &Bn254Scalar = unsafe { std::mem::transmute(s) };
-                *s_ref
-            }).collect();
+            // ICICLE ScalarField is stored differently than halo2curves Bn254Scalar
+            // We need to use the c_scalars_from_device_vec conversion
+            let bn254_result: Vec<Bn254Scalar> = scalar_result;
+            
             // SAFETY: Transmute result back to F
             let result: Vec<F> = unsafe {
                 std::mem::transmute(bn254_result)
