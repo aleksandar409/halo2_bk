@@ -374,7 +374,6 @@ impl<C: CurveAffine> Evaluator<C> {
             let (instance, advice) = join(
                 || {
                     // Each polynomial gets its own stream for true GPU parallelism
-                    let start = std::time::Instant::now();
                     let instance: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = instance
                         .par_iter()
                         .map(|poly| {
@@ -385,12 +384,10 @@ impl<C: CurveAffine> Evaluator<C> {
                             result
                         })
                         .collect();
-                    log::info!("evaluate_h instance time 1 : {:?}", start.elapsed());
                     instance
                 },
                 || {
                     // Each polynomial gets its own stream for true GPU parallelism
-                    let start = std::time::Instant::now();
                     let advice: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = advice
                         .par_iter()
                         .map(|poly| {
@@ -401,7 +398,6 @@ impl<C: CurveAffine> Evaluator<C> {
                             result
                         })
                         .collect();
-                    log::info!("evaluate_h instance time 2 : {:?}", start.elapsed());
                     advice
                 },
             );
@@ -491,8 +487,6 @@ impl<C: CurveAffine> Evaluator<C> {
                 cfg.is_previous_value_on_device = true;
                 cfg.is_result_on_device = true;
 
-                let start = std::time::Instant::now();
-                
                 gate_evaluation(
                     &gate_data,
                     &calculation_data,
@@ -501,7 +495,6 @@ impl<C: CurveAffine> Evaluator<C> {
                     &cfg,
                 )
                 .unwrap();
-                log::info!("evaluate_h gate evaluation time 1 : {:?}", start.elapsed());
     
                 let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_result, &IcicleStream::default());
     
@@ -790,7 +783,6 @@ impl<C: CurveAffine> Evaluator<C> {
                                         cfg.is_previous_value_on_device = true;
                                         cfg.is_result_on_device = true;
 
-                                        let start = std::time::Instant::now();
                                         gate_evaluation(
                                             &gate_data,
                                             &calculation_data,
@@ -799,7 +791,6 @@ impl<C: CurveAffine> Evaluator<C> {
                                             &cfg,
                                         )
                                         .unwrap();
-                                        log::info!("evaluate_h gate evaluation time 2 : {:?}", start.elapsed());
 
                                         let cfg = VecOpsConfig::default();
                                         inplace_invert(&mut d_result, &stream);
@@ -901,7 +892,6 @@ impl<C: CurveAffine> Evaluator<C> {
                                         cfg.is_previous_value_on_device = true;
                                         cfg.is_result_on_device = true;
 
-                                        let start = std::time::Instant::now();
                                         gate_evaluation(
                                             &gate_data,
                                             &calculation_data,
@@ -910,7 +900,6 @@ impl<C: CurveAffine> Evaluator<C> {
                                             &cfg,
                                         )
                                         .unwrap();
-                                        log::info!("evaluate_h gate evaluation time 3 : {:?}", start.elapsed());
 
                                         inplace_mul(&mut d_inputs_prods, &d_result, &stream);
                                     });
@@ -973,7 +962,6 @@ impl<C: CurveAffine> Evaluator<C> {
                                     let mut d_table_values =
                                         DeviceVec::device_malloc_async(values.len(), &stream).unwrap();
 
-                                    let start = std::time::Instant::now();
                                     gate_evaluation(
                                         &gate_data,
                                         &calculation_data,
@@ -982,7 +970,6 @@ impl<C: CurveAffine> Evaluator<C> {
                                         &cfg,
                                     )
                                     .unwrap();
-                                    log::info!("evaluate_h gate evaluation time 4 : {:?}", start.elapsed());
 
                                     d_table_values
                                 };
