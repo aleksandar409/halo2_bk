@@ -475,24 +475,24 @@ pub fn permutation_product_accumulate<G: PrimeField>(
     let d_column = device_vec_from_c_scalars(column_values, stream);
     let d_permuted = device_vec_from_c_scalars(permuted_values, stream);
     
-    // Temporary buffer for intermediate computation
+    // Temporary buffer for intermediate computation: temp = beta * permuted[i] + gamma + column[i]
     let mut d_temp = DeviceVec::<ScalarField>::device_malloc_async(n, stream).unwrap();
     
     let mut cfg = VecOpsConfig::default();
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
     
-    // Compute: temp = beta * permuted[i]
+    // Step 1: temp = permuted * beta
     scalar_mul(&d_permuted[..], &d_beta[..], &mut d_temp[..], &cfg).unwrap();
     
-    // temp += gamma
-    scalar_add(&d_temp[..], &d_gamma[..], &mut d_temp[..], &cfg).unwrap();
+    // Step 2: temp += gamma (in-place)
+    inplace_scalar_add(&mut d_temp[..], &d_gamma[..], stream);
     
-    // temp += column[i]
-    add_scalars(&d_temp[..], &d_column[..], &mut d_temp[..], &cfg).unwrap();
+    // Step 3: temp += column[i] (in-place)
+    inplace_add(&mut d_temp[..], &d_column[..], stream);
     
-    // modified[i] *= temp[i]
-    mul_scalars(&d_modified[..], &d_temp[..], &mut d_modified[..], &cfg).unwrap();
+    // Step 4: modified[i] *= temp[i] (in-place)
+    inplace_mul(&mut d_modified[..], &d_temp[..], stream);
     
     // Download result
     let result: Vec<G> = c_scalars_from_device_vec(&mut d_modified, stream);
