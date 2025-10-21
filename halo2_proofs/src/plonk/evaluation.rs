@@ -1438,6 +1438,11 @@ fn try_evaluate_gpu<F: Field + PrimeField, B: Basis>(
     use icicle_bn254::curve::ScalarField;
     use icicle_runtime::stream::IcicleStream;
     use icicle_runtime::memory::DeviceVec;
+    use std::sync::Mutex;
+    
+    // Global mutex to serialize GPU expression evaluations and prevent race conditions
+    static GPU_EXPR_LOCK: Mutex<()> = Mutex::new(());
+    let _guard = GPU_EXPR_LOCK.lock().unwrap();
     
     type Bn254Scalar = <halo2curves::bn256::G1Affine as CurveAffine>::ScalarExt;
     
