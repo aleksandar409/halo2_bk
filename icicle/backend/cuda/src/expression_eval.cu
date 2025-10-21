@@ -268,7 +268,7 @@ template cudaError_t expression_evaluation_cuda<scalar_t>(
     const uint8_t*,
     const uint32_t*,
     scalar_t*,
-    uint32_t, uint32_t, uint32_t, uint32_t,
+    uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,
     uint32_t, uint32_t, uint32_t,
     uint32_t, uint32_t,
     int32_t, int32_t,
