@@ -628,7 +628,7 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
 /// GPU-accelerated expression evaluation on regular domain
 /// This function is called from evaluation.rs with pre-computed calculation data
 #[allow(clippy::too_many_arguments)]
-pub fn evaluate_expression_gpu_raw(
+pub fn evaluate_expression_gpu_raw<G: PrimeField>(
     fixed_ptrs: &[*const ScalarField],
     advice_ptrs: &[*const ScalarField],
     instance_ptrs: &[*const ScalarField],
@@ -646,7 +646,7 @@ pub fn evaluate_expression_gpu_raw(
     num_intermediates: u32,
     rot_scale: i32,
     stream: &IcicleStream,
-) -> Result<Vec<ScalarField>, String> {
+) -> Result<Vec<G>, String> {
     use icicle_core::expression_eval::{ExpressionEvalData, ExpressionEvalConfig, expression_evaluation};
     use icicle_runtime::stream::IcicleStreamHandle;
     
@@ -789,17 +789,19 @@ pub fn evaluate_expression_gpu_raw(
     
     // CRITICAL: Use c_scalars_from_device_vec for proper conversion
     // This converts from ICICLE's internal format to Montgomery form and downloads
-    let results_host: Vec<ScalarField> = c_scalars_from_device_vec(&mut d_results, &stream);
+    // The generic type G is inferred from the return type
+    let results_host = c_scalars_from_device_vec(&mut d_results, &stream);
     
     log::info!("GPU expr eval: Download complete");
     
     // Debug: Print first few results to verify data transfer
     if domain_size > 0 && std::env::var("DEBUG_EXPR").is_ok() {
-        log::info!("GPU expr eval: First 5 downloaded ScalarField values:");
+        log::info!("GPU expr eval: First 5 downloaded field values:");
         for i in 0..5.min(domain_size) {
-            let bytes: &[u8; 32] = unsafe { std::mem::transmute(&results_host[i]) };
+            let repr = results_host[i].to_repr();
+            let bytes = repr.as_ref();
             let first_u32 = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
-            log::info!("  Downloaded ScalarField[{}]: first_u32={}", i, first_u32);
+            log::info!("  Downloaded result[{}]: first_u32={}", i, first_u32);
         }
     }
     

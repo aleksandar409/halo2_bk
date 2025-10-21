@@ -1524,8 +1524,8 @@ fn try_evaluate_gpu<F: Field + PrimeField, B: Basis>(
     // Convert challenges to ScalarField
     let icicle_challenges = crate::icicle::icicle_scalars_from_c_scalars::<Bn254Scalar>(bn254_challenges);
     
-    // Call GPU kernel
-    match crate::icicle::evaluate_expression_gpu_raw(
+    // Call GPU kernel with proper type parameter
+    match crate::icicle::evaluate_expression_gpu_raw::<Bn254Scalar>(
         &fixed_ptrs,
         &advice_ptrs,
         &instance_ptrs,
@@ -1544,13 +1544,8 @@ fn try_evaluate_gpu<F: Field + PrimeField, B: Basis>(
         rot_scale,
         &stream,
     ) {
-        Ok(scalar_result) => {
-            // Convert ScalarField back to Bn254Scalar
-            // ICICLE ScalarField is stored differently than halo2curves Bn254Scalar
-            // We need to use the c_scalars_from_device_vec conversion
-            let bn254_result: Vec<Bn254Scalar> = scalar_result;
-            
-            // SAFETY: Transmute result back to F
+        Ok(bn254_result) => {
+            // SAFETY: Transmute result back to F (already correct type from c_scalars_from_device_vec)
             let result: Vec<F> = unsafe {
                 std::mem::transmute(bn254_result)
             };
