@@ -464,6 +464,17 @@ pub fn permutation_product_accumulate_with_powers<G: PrimeField>(
         powers.push(powers[i-1] * omega);
     }
     
+    // Debug: Check first few powers
+    if std::env::var("DEBUG_PERM_PROD").is_ok() {
+        log::info!("  GPU Powers generation:");
+        for i in 0..5.min(n) {
+            let repr = powers[i].to_repr();
+            let bytes = repr.as_ref();
+            log::info!("    power[{}][0]={}", i, 
+                       u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
+        }
+    }
+    
     // Now use the regular accumulate function with powers as "permuted_values"
     permutation_product_accumulate(modified_values, column_values, &powers, beta, gamma, stream);
 }

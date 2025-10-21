@@ -132,17 +132,30 @@ impl Argument {
                             }
                         });
                         
-                        // Compare first 5 values
+                        // Compare more values to catch any late-stage divergence
                         log::info!("=== DEBUG PERM PROD: Comparing GPU vs CPU ===");
-                        for i in 0..5.min(modified_values.len()) {
+                        let mut mismatches = 0;
+                        for i in 0..100.min(modified_values.len()) {
                             let gpu_repr = gpu_values[i].to_repr();
                             let cpu_repr = cpu_values[i].to_repr();
                             let gpu_bytes = gpu_repr.as_ref();
                             let cpu_bytes = cpu_repr.as_ref();
-                            log::info!("  [{}]: GPU[0]={}, CPU[0]={}", 
-                                       i,
-                                       u32::from_le_bytes([gpu_bytes[0], gpu_bytes[1], gpu_bytes[2], gpu_bytes[3]]),
-                                       u32::from_le_bytes([cpu_bytes[0], cpu_bytes[1], cpu_bytes[2], cpu_bytes[3]]));
+                            let gpu_u32 = u32::from_le_bytes([gpu_bytes[0], gpu_bytes[1], gpu_bytes[2], gpu_bytes[3]]);
+                            let cpu_u32 = u32::from_le_bytes([cpu_bytes[0], cpu_bytes[1], cpu_bytes[2], cpu_bytes[3]]);
+                            
+                            if gpu_u32 != cpu_u32 {
+                                mismatches += 1;
+                                if mismatches <= 10 {
+                                    log::error!("  [{}]: GPU[0]={}, CPU[0]={} ✗ MISMATCH", i, gpu_u32, cpu_u32);
+                                }
+                            } else if i < 5 {
+                                log::info!("  [{}]: GPU[0]={}, CPU[0]={} ✓", i, gpu_u32, cpu_u32);
+                            }
+                        }
+                        if mismatches > 0 {
+                            log::error!("=== TOTAL MISMATCHES: {} / {} ===", mismatches, 100.min(modified_values.len()));
+                        } else {
+                            log::info!("=== ALL 100 VALUES MATCH ===");
                         }
                         
                         modified_values = gpu_values;
@@ -210,17 +223,30 @@ impl Argument {
                             }
                         });
                         
-                        // Compare first 5 values
+                        // Compare more values to catch any late-stage divergence
                         log::info!("=== DEBUG PERM PROD 2: Comparing GPU vs CPU ===");
-                        for i in 0..5.min(modified_values.len()) {
+                        let mut mismatches = 0;
+                        for i in 0..100.min(modified_values.len()) {
                             let gpu_repr = gpu_values[i].to_repr();
                             let cpu_repr = cpu_values[i].to_repr();
                             let gpu_bytes = gpu_repr.as_ref();
                             let cpu_bytes = cpu_repr.as_ref();
-                            log::info!("  [{}]: GPU[0]={}, CPU[0]={}", 
-                                       i,
-                                       u32::from_le_bytes([gpu_bytes[0], gpu_bytes[1], gpu_bytes[2], gpu_bytes[3]]),
-                                       u32::from_le_bytes([cpu_bytes[0], cpu_bytes[1], cpu_bytes[2], cpu_bytes[3]]));
+                            let gpu_u32 = u32::from_le_bytes([gpu_bytes[0], gpu_bytes[1], gpu_bytes[2], gpu_bytes[3]]);
+                            let cpu_u32 = u32::from_le_bytes([cpu_bytes[0], cpu_bytes[1], cpu_bytes[2], cpu_bytes[3]]);
+                            
+                            if gpu_u32 != cpu_u32 {
+                                mismatches += 1;
+                                if mismatches <= 10 {
+                                    log::error!("  [{}]: GPU[0]={}, CPU[0]={} ✗ MISMATCH", i, gpu_u32, cpu_u32);
+                                }
+                            } else if i < 5 {
+                                log::info!("  [{}]: GPU[0]={}, CPU[0]={} ✓", i, gpu_u32, cpu_u32);
+                            }
+                        }
+                        if mismatches > 0 {
+                            log::error!("=== TOTAL MISMATCHES: {} / {} ===", mismatches, 100.min(modified_values.len()));
+                        } else {
+                            log::info!("=== ALL 100 VALUES MATCH ===");
                         }
                         
                         modified_values = gpu_values;
