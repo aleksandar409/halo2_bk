@@ -216,6 +216,13 @@ __global__ void expression_eval_kernel(
     if (num_calculations > 0) {
         uint32_t final_target = targets[num_calculations - 1];
         results[idx] = intermediates[final_target];
+        
+        // Debug: print what we're writing to results for first few threads
+        if (idx < 5) {
+            uint32_t* result_bytes = (uint32_t*)&results[idx];
+            printf("[KERNEL] Thread %d: Writing results[%d] = intermediate[%u], result[0]=%u\n", 
+                   idx, idx, final_target, result_bytes[0]);
+        }
     } else {
         results[idx] = S::zero();
     }
