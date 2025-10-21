@@ -1456,7 +1456,7 @@ fn try_evaluate_gpu<F: Field + PrimeField, B: Basis>(
     let _result = graph.add_expression(bn254_expression);
     
     // Create a dedicated stream for this evaluation to avoid interference
-    let stream = IcicleStream::create().ok()?;
+    let mut stream = IcicleStream::create().ok()?;
     
     // Upload fixed columns to GPU
     let d_fixed_columns: Vec<DeviceVec<ScalarField>> = bn254_fixed
