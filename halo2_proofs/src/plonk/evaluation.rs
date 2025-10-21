@@ -374,7 +374,10 @@ impl<C: CurveAffine> Evaluator<C> {
             let (instance, advice) = join(
                 || {
                     // OPTIMIZATION: Create one stream per parallel thread instead of per polynomial
+                    let start = std::time::Instant::now();
                     let mut stream = IcicleStream::create().unwrap();
+                    log::info!("evaluate_h instance time 1 - 1 : {:?}", start.elapsed());
+                    let start = std::time::Instant::now();
                     let instance: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = instance
                         .par_iter()
                         .map(|poly| {
@@ -382,22 +385,35 @@ impl<C: CurveAffine> Evaluator<C> {
                         })
                         .collect();
                     
+                    log::info!("evaluate_h instance time 1 - 2 : {:?}", start.elapsed());
+                    let start = std::time::Instant::now();
                     stream.synchronize().unwrap();
+                    log::info!("evaluate_h instance time 1 - 3 : {:?}", start.elapsed());
+                    let start = std::time::Instant::now();
                     stream.destroy().unwrap();
+                    log::info!("evaluate_h instance time 1 - 4 : {:?}", start.elapsed());
                     instance
                 },
                 || {
                     // OPTIMIZATION: Create one stream per parallel thread instead of per polynomial
+                    let start = std::time::Instant::now();
                     let mut stream = IcicleStream::create().unwrap();
+                    log::info!("evaluate_h instance time 2 - 1 : {:?}", start.elapsed());
+                    let start = std::time::Instant::now();
                     let advice: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = advice
                         .par_iter()
                         .map(|poly| {
                             domain.coeff_to_extended(poly, &stream)
                         })
                         .collect();
-                    
+
+                    log::info!("evaluate_h instance time 2 - 2 : {:?}", start.elapsed());
+                    let start = std::time::Instant::now();
                     stream.synchronize().unwrap();
+                    log::info!("evaluate_h instance time 2 - 3 : {:?}", start.elapsed());
+                    let start = std::time::Instant::now();
                     stream.destroy().unwrap();
+                    log::info!("evaluate_h instance time 2 - 4 : {:?}", start.elapsed());
                     advice
                 },
             );
