@@ -457,11 +457,20 @@ pub fn permutation_product_accumulate<G: PrimeField>(
 ) {
     let n = modified_values.len();
     
-    // Convert scalars to ICICLE format
+    // Convert scalars to ICICLE format and upload to GPU
     let icicle_beta = icicle_scalar_from_c_scalar(beta);
     let icicle_gamma = icicle_scalar_from_c_scalar(gamma);
     
-    // Upload to GPU
+    let beta_vec = vec![icicle_beta];
+    let gamma_vec = vec![icicle_gamma];
+    let h_beta = HostSlice::from_slice(&beta_vec);
+    let h_gamma = HostSlice::from_slice(&gamma_vec);
+    let mut d_beta = DeviceVec::<ScalarField>::device_malloc_async(1, stream).unwrap();
+    let mut d_gamma = DeviceVec::<ScalarField>::device_malloc_async(1, stream).unwrap();
+    d_beta.copy_from_host_async(h_beta, stream).unwrap();
+    d_gamma.copy_from_host_async(h_gamma, stream).unwrap();
+    
+    // Upload arrays to GPU
     let mut d_modified = device_vec_from_c_scalars(modified_values, stream);
     let d_column = device_vec_from_c_scalars(column_values, stream);
     let d_permuted = device_vec_from_c_scalars(permuted_values, stream);
@@ -473,15 +482,11 @@ pub fn permutation_product_accumulate<G: PrimeField>(
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
     
-    // Create mutable scalar references
-    let mut beta_scalar = icicle_beta;
-    let mut gamma_scalar = icicle_gamma;
-    
     // Compute: temp = beta * permuted[i]
-    scalar_mul(&d_permuted[..], &mut beta_scalar, &mut d_temp[..], &cfg).unwrap();
+    scalar_mul(&d_permuted[..], &d_beta[..], &mut d_temp[..], &cfg).unwrap();
     
     // temp += gamma
-    scalar_add(&d_temp[..], &mut gamma_scalar, &mut d_temp[..], &cfg).unwrap();
+    scalar_add(&d_temp[..], &d_gamma[..], &mut d_temp[..], &cfg).unwrap();
     
     // temp += column[i]
     add_scalars(&d_temp[..], &d_column[..], &mut d_temp[..], &cfg).unwrap();
