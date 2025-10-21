@@ -124,34 +124,39 @@ __global__ void expression_eval_kernel(
         };
         
         // Execute calculation
+        // NOTE: Must match Rust encoding from create_calculation_data():
+        // Add=0, Sub=1, Mul=2, Square=3, Double=4, Negate=5, Horner=6, Store=7
         S result_value;
         switch (calc_type) {
-            case 0: // Store
-                result_value = get_value(0);
-                break;
-            case 1: // Add
+            case 0: // Add
                 result_value = get_value(0) + get_value(1);
                 break;
-            case 2: // Sub
+            case 1: // Sub
                 result_value = get_value(0) - get_value(1);
                 break;
-            case 3: // Mul
+            case 2: // Mul
                 result_value = get_value(0) * get_value(1);
                 break;
-            case 4: // Square
+            case 3: // Square
                 {
                     S val = get_value(0);
                     result_value = val * val;
                 }
                 break;
-            case 5: // Double
+            case 4: // Double
                 {
                     S val = get_value(0);
                     result_value = val + val;
                 }
                 break;
-            case 6: // Negate
+            case 5: // Negate
                 result_value = S::zero() - get_value(0);
+                break;
+            case 6: // Horner (not implemented for simple expressions)
+                result_value = S::zero();
+                break;
+            case 7: // Store
+                result_value = get_value(0);
                 break;
             default:
                 result_value = S::zero();
