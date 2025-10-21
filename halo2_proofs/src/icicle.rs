@@ -445,6 +445,51 @@ pub fn inplace_add(device_vec: &mut DeviceSlice<ScalarField>, other: &DeviceSlic
     add_scalars(d_copy, other, device_vec, &cfg).unwrap();
 }
 
+/// GPU-accelerated permutation product accumulation
+/// Computes: modified_values[i] *= (beta * permuted[i] + gamma + column[i])
+pub fn permutation_product_accumulate<G: PrimeField>(
+    modified_values: &mut [G],
+    column_values: &[G],
+    permuted_values: &[G],
+    beta: &G,
+    gamma: &G,
+    stream: &IcicleStream,
+) {
+    let n = modified_values.len();
+    
+    // Convert scalars to ICICLE format
+    let icicle_beta = icicle_scalar_from_c_scalar(beta);
+    let icicle_gamma = icicle_scalar_from_c_scalar(gamma);
+    
+    // Upload to GPU
+    let mut d_modified = device_vec_from_c_scalars(modified_values, stream);
+    let d_column = device_vec_from_c_scalars(column_values, stream);
+    let d_permuted = device_vec_from_c_scalars(permuted_values, stream);
+    
+    // Temporary buffer for intermediate computation
+    let mut d_temp = DeviceVec::<ScalarField>::device_malloc_async(n, stream).unwrap();
+    
+    let mut cfg = VecOpsConfig::default();
+    cfg.stream_handle = stream.into();
+    cfg.is_async = true;
+    
+    // Compute: temp = beta * permuted[i]
+    scalar_mul(&mut d_temp[..], &d_permuted[..], &icicle_beta, &cfg).unwrap();
+    
+    // temp += gamma
+    scalar_add(&mut d_temp[..], &d_temp[..], &icicle_gamma, &cfg).unwrap();
+    
+    // temp += column[i]
+    add_scalars(&mut d_temp[..], &d_temp[..], &d_column[..], &cfg).unwrap();
+    
+    // modified[i] *= temp[i]
+    mul_scalars(&mut d_modified[..], &d_modified[..], &d_temp[..], &cfg).unwrap();
+    
+    // Download result
+    let result: Vec<G> = c_scalars_from_device_vec(&mut d_modified, stream);
+    modified_values.copy_from_slice(&result);
+}
+
 /// inplace sub
 pub fn inplace_sub(device_vec: &mut DeviceSlice<ScalarField>, other: &DeviceSlice<ScalarField>, stream: &IcicleStream) {
     let mut cfg = VecOpsConfig::default();

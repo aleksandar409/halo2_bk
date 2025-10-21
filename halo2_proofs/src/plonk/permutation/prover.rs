@@ -102,15 +102,32 @@ impl Argument {
                     Any::Fixed => fixed,
                     Any::Instance => instance,
                 };
-                parallelize(&mut modified_values, |modified_values, start| {
-                    for ((modified_values, value), permuted_value) in modified_values
-                        .iter_mut()
-                        .zip(values[column.index()][start..].iter())
-                        .zip(permuted_column_values[start..].iter())
-                    {
-                        *modified_values *= &(*beta * permuted_value + &*gamma + value);
-                    }
-                });
+                let start = std::time::Instant::now();
+                
+                // GPU-accelerated version
+                let use_gpu = std::env::var("USE_GPU").is_ok();
+                if use_gpu {
+                    crate::icicle::permutation_product_accumulate(
+                        &mut modified_values,
+                        &values[column.index()],
+                        permuted_column_values,
+                        beta,
+                        gamma,
+                        &stream,
+                    );
+                } else {
+                    // CPU fallback
+                    parallelize(&mut modified_values, |modified_values, start| {
+                        for ((modified_values, value), permuted_value) in modified_values
+                            .iter_mut()
+                            .zip(values[column.index()][start..].iter())
+                            .zip(permuted_column_values[start..].iter())
+                        {
+                            *modified_values *= &(*beta * permuted_value + &*gamma + value);
+                        }
+                    });
+                }
+                log::info!("Parall time ::: 1 ::: {:?}", start.elapsed());
             }
 
             // Invert to obtain the denominator for the permutation product polynomial
@@ -124,6 +141,7 @@ impl Argument {
                     Any::Fixed => fixed,
                     Any::Instance => instance,
                 };
+                let start = std::time::Instant::now();
                 parallelize(&mut modified_values, |modified_values, start| {
                     let mut deltaomega = deltaomega * &omega.pow_vartime([start as u64, 0, 0, 0]);
                     for (modified_values, value) in modified_values
@@ -135,6 +153,7 @@ impl Argument {
                         deltaomega *= &omega;
                     }
                 });
+                log::info!("Parall time ::: 2 ::: {:?}", start.elapsed());
                 deltaomega *= &<C::Scalar as PrimeField>::DELTA;
             }
 
