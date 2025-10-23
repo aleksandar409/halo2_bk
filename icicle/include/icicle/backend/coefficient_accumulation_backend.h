@@ -3,13 +3,13 @@
 #include <functional>
 #include "icicle/coefficient_accumulation.h"
 #include "icicle/fields/field_config.h"
-using namespace field_config;
+#include "icicle/curves/params/bn254.h"
 
 namespace icicle {
 
   using coefficientAccumulationImpl = std::function<eIcicleError(
     const Device& device,
-    const CoefficientAccumulationData<field_config::scalar_t>& data,
+    const CoefficientAccumulationData<bn254::scalar_t>& data,
     const CoefficientAccumulationConfig& config)>;
 
   void register_coefficient_accumulation(const std::string& deviceType, coefficientAccumulationImpl impl);

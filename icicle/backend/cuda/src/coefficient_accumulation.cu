@@ -55,7 +55,7 @@ __global__ void coefficient_accumulation_kernel(
  */
 eIcicleError coefficient_accumulation_cuda(
     const Device& device,
-    const CoefficientAccumulationData<field_config::scalar_t>& data,
+    const CoefficientAccumulationData<bn254::scalar_t>& data,
     const CoefficientAccumulationConfig& config
 ) {
     // Calculate grid and block dimensions

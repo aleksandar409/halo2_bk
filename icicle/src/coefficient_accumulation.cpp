@@ -7,7 +7,7 @@ namespace icicle {
   ICICLE_DISPATCHER_INST(CoefficientAccumulationDispatcher, coefficient_accumulation, coefficientAccumulationImpl);
 
   extern "C" eIcicleError CONCAT_EXPAND(ICICLE_FFI_PREFIX, coefficient_accumulation)(
-    const CoefficientAccumulationData<field_config::scalar_t>* data,
+    const CoefficientAccumulationData<bn254::scalar_t>* data,
     const CoefficientAccumulationConfig* config)
   {
       return CoefficientAccumulationDispatcher::execute(
@@ -17,7 +17,7 @@ namespace icicle {
   }
 
   eIcicleError coefficient_accumulation(
-    const CoefficientAccumulationData<field_config::scalar_t>& data,
+    const CoefficientAccumulationData<bn254::scalar_t>& data,
     const CoefficientAccumulationConfig& config)
   {
     return CONCAT_EXPAND(ICICLE_FFI_PREFIX, coefficient_accumulation)(

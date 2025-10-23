@@ -74,7 +74,7 @@ where
         )
     };
 
-    if result == eIcicleError::SUCCESS {
+    if result == eIcicleError::Success {
         Ok(())
     } else {
         Err(result)
