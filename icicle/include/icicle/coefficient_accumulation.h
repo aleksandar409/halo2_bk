@@ -1,31 +1,41 @@
 #pragma once
 
-#include "icicle/errors.h"
-#include "icicle/backend/coefficient_accumulation_backend.h"
+#include <cstdint>
+#include "errors.h"
+#include "runtime.h"
+#include "icicle/fields/field.h"
 
 namespace icicle {
 
-/**
- * Public API for coefficient accumulation
- * 
- * @param c_values Input array of c coefficients
- * @param m_values Input array of m coefficients  
- * @param res Input array of result values
- * @param out_buff Output buffer to accumulate into
- * @param nof_coef Number of coefficients per row
- * @param n_coef Total number of coefficients
- * @param config Configuration parameters
- * @return eIcicleError status
- */
-template<typename S>
-eIcicleError coefficient_accumulation(
-    const S* c_values,
-    const S* m_values,
-    const S* res,
-    S* out_buff,
-    const uint32_t nof_coef,
-    const uint32_t n_coef,
-    const backend::CoefficientAccumulationConfig& config
-);
+  struct CoefficientAccumulationConfig {
+    icicleStreamHandle stream;
+    bool is_data_on_device;
+    bool is_async;
+  };
+
+  template <typename T>
+  struct CoefficientAccumulationData {
+    const T* c_values;
+    const T* m_values;
+    const T* res;
+    T* out_buff;
+    uint32_t nof_coef;
+    uint32_t n_coef;
+  };
+
+  static CoefficientAccumulationConfig default_coefficient_accumulation_config()
+  {
+    return CoefficientAccumulationConfig{
+      nullptr,  // stream
+      false,    // is_data_on_device
+      false     // is_async
+    };
+  }
+
+  template <typename T>
+  eIcicleError coefficient_accumulation(
+    const CoefficientAccumulationData<T>& data,
+    const CoefficientAccumulationConfig& config
+  );
 
 } // namespace icicle

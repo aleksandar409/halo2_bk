@@ -1,17 +1,12 @@
+#include "coefficient_accumulation.cuh"
+#include "icicle/backend/coefficient_accumulation_backend.h"
+#include "icicle/fields/field_config.h"
+#include "icicle/device.h"
 #include <cuda_runtime.h>
-#include <device_launch_parameters.h>
-#include <cuda_fp16.h>
-#include <cuda/std/atomic>
 
-#include "icicle/backend/cuda/include/cuda_math.h"
-#include "icicle/backend/cuda/include/cuda_mont.cuh"
-#include "icicle/backend/cuda/include/utils_kernels.h"
-#include "icicle/backend/cuda/include/error_translation.h"
-#include "icicle/backend/cuda/include/coefficient_accumulation.cuh"
-#include "icicle/curves/params/bn254.h"
+namespace coefficient_accumulation {
 
-namespace icicle {
-namespace cuda {
+using namespace field_config;
 
 /**
  * CUDA kernel for parallel coefficient accumulation
@@ -56,30 +51,28 @@ __global__ void coefficient_accumulation_kernel(
 }
 
 /**
- * Host function to launch the coefficient accumulation kernel
+ * CUDA implementation of coefficient accumulation
  */
-template<typename S>
 eIcicleError coefficient_accumulation_cuda(
-    const S* c_values,
-    const S* m_values,
-    const S* res,
-    S* out_buff,
-    const uint32_t nof_coef,
-    const uint32_t n_coef,
-    cudaStream_t stream
+    const Device& device,
+    const CoefficientAccumulationData<scalar_t>& data,
+    const CoefficientAccumulationConfig& config
 ) {
     // Calculate grid and block dimensions
     const uint32_t block_size = 256;
-    const uint32_t grid_size = (n_coef + block_size - 1) / block_size;
+    const uint32_t grid_size = (data.n_coef + block_size - 1) / block_size;
+    
+    // Get CUDA stream
+    cudaStream_t stream = static_cast<cudaStream_t>(config.stream);
     
     // Launch kernel
-    coefficient_accumulation_kernel<S><<<grid_size, block_size, 0, stream>>>(
-        (const uint32_t*)c_values,
-        (const uint32_t*)m_values,
-        res,
-        out_buff,
-        nof_coef,
-        n_coef
+    coefficient_accumulation_kernel<scalar_t><<<grid_size, block_size, 0, stream>>>(
+        (const uint32_t*)data.c_values,
+        (const uint32_t*)data.m_values,
+        data.res,
+        data.out_buff,
+        data.nof_coef,
+        data.n_coef
     );
     
     // Check for kernel launch errors
@@ -91,16 +84,7 @@ eIcicleError coefficient_accumulation_cuda(
     return eIcicleError::SUCCESS;
 }
 
-// Explicit template instantiations for BN254
-template eIcicleError coefficient_accumulation_cuda<bn254::scalar_t>(
-    const bn254::scalar_t* c_values,
-    const bn254::scalar_t* m_values,
-    const bn254::scalar_t* res,
-    bn254::scalar_t* out_buff,
-    const uint32_t nof_coef,
-    const uint32_t n_coef,
-    cudaStream_t stream
-);
+// Register CUDA backend
+REGISTER_COEFFICIENT_ACCUMULATION_BACKEND("CUDA", coefficient_accumulation_cuda);
 
-} // namespace cuda
-} // namespace icicle
+} // namespace coefficient_accumulation

@@ -1,22 +1,59 @@
-use icicle_core::errors::eIcicleError;
+use crate::traits::FieldImpl;
 use icicle_runtime::{
-    memory::{DeviceSlice, DeviceVec, HostOrDeviceSlice},
-    stream::IcicleStream,
+    errors::eIcicleError, memory::HostOrDeviceSlice, stream::IcicleStreamHandle,
 };
 
-/// Configuration for coefficient accumulation operations
 #[repr(C)]
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct CoefficientAccumulationConfig {
-    pub stream_handle: *const std::ffi::c_void,
+    pub stream_handle: IcicleStreamHandle,
+    pub is_data_on_device: bool,
     pub is_async: bool,
 }
 
 impl CoefficientAccumulationConfig {
     pub fn default() -> Self {
         Self {
-            stream_handle: std::ptr::null(),
+            stream_handle: std::ptr::null_mut(),
+            is_data_on_device: false,
             is_async: false,
+        }
+    }
+}
+
+impl Default for CoefficientAccumulationConfig {
+    fn default() -> Self {
+        Self::default()
+    }
+}
+
+#[repr(C)]
+#[derive(Debug, Clone)]
+pub struct CoefficientAccumulationData<F> {
+    pub c_values: *const F,
+    pub m_values: *const F,
+    pub res: *const F,
+    pub out_buff: *mut F,
+    pub nof_coef: u32,
+    pub n_coef: u32,
+}
+
+impl<F> CoefficientAccumulationData<F> {
+    pub fn new(
+        c_values: *const F,
+        m_values: *const F,
+        res: *const F,
+        out_buff: *mut F,
+        nof_coef: u32,
+        n_coef: u32,
+    ) -> Self {
+        Self {
+            c_values,
+            m_values,
+            res,
+            out_buff,
+            nof_coef,
+            n_coef,
         }
     }
 }
@@ -24,31 +61,20 @@ impl CoefficientAccumulationConfig {
 /// GPU-accelerated coefficient accumulation
 /// Processes millions of field operations in parallel on GPU
 pub fn coefficient_accumulation<F>(
-    c_values: &(impl HostOrDeviceSlice<F> + ?Sized),
-    m_values: &(impl HostOrDeviceSlice<F> + ?Sized),
-    res: &(impl HostOrDeviceSlice<F> + ?Sized),
-    out_buff: &mut (impl HostOrDeviceSlice<F> + ?Sized),
-    nof_coef: u32,
-    n_coef: u32,
+    data: &CoefficientAccumulationData<F>,
     config: &CoefficientAccumulationConfig,
 ) -> Result<(), eIcicleError>
 where
-    F: icicle_core::traits::FieldImpl,
+    F: FieldImpl,
 {
-    // Call the C++ implementation through FFI
     let result = unsafe {
         coefficient_accumulation_raw(
-            c_values.as_ptr(),
-            m_values.as_ptr(),
-            res.as_ptr(),
-            out_buff.as_mut_ptr(),
-            nof_coef,
-            n_coef,
-            config,
+            data as *const CoefficientAccumulationData<F> as *const std::ffi::c_void,
+            config as *const CoefficientAccumulationConfig as *const std::ffi::c_void,
         )
     };
 
-    if result == eIcicleError::eIcicleSuccess {
+    if result == eIcicleError::SUCCESS {
         Ok(())
     } else {
         Err(result)
@@ -58,41 +84,39 @@ where
 /// Raw FFI function for coefficient accumulation
 #[link_name = "bn254_coefficient_accumulation"]
 extern "C" {
-    fn coefficient_accumulation_raw<F>(
-        c_values: *const F,
-        m_values: *const F,
-        res: *const F,
-        out_buff: *mut F,
-        nof_coef: u32,
-        n_coef: u32,
-        config: *const CoefficientAccumulationConfig,
+    fn coefficient_accumulation_raw(
+        data: *const std::ffi::c_void,
+        config: *const std::ffi::c_void,
     ) -> eIcicleError;
 }
 
 /// Convenience function for GPU-accelerated coefficient accumulation
 pub fn accumulate_coefficients_gpu<F>(
-    c_values: &DeviceVec<F>,
-    m_values: &DeviceVec<F>,
-    res: &DeviceVec<F>,
-    out_buff: &mut DeviceVec<F>,
-    nof_coef: usize,
-    n_coef: usize,
-    stream: &IcicleStream,
+    c_values: &[F],
+    m_values: &[F],
+    res: &[F],
+    out_buff: &mut [F],
+    nof_coef: u32,
+    n_coef: u32,
+    stream: &IcicleStreamHandle,
 ) -> Result<(), eIcicleError>
 where
-    F: icicle_core::traits::FieldImpl,
+    F: FieldImpl,
 {
-    let mut config = CoefficientAccumulationConfig::default();
-    config.stream_handle = stream.into();
-    config.is_async = true;
+    let data = CoefficientAccumulationData::new(
+        c_values.as_ptr(),
+        m_values.as_ptr(),
+        res.as_ptr(),
+        out_buff.as_mut_ptr(),
+        nof_coef,
+        n_coef,
+    );
 
-    coefficient_accumulation(
-        &c_values[..],
-        &m_values[..],
-        &res[..],
-        &mut out_buff[..],
-        nof_coef as u32,
-        n_coef as u32,
-        &config,
-    )
+    let config = CoefficientAccumulationConfig {
+        stream_handle: *stream,
+        is_data_on_device: true,
+        is_async: true,
+    };
+
+    coefficient_accumulation(&data, &config)
 }

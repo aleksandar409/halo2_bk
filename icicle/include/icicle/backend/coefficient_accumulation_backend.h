@@ -1,68 +1,25 @@
 #pragma once
 
-#include "icicle/errors.h"
-
-// Forward declaration for CUDA stream
-typedef void* cudaStream_t;
+#include <functional>
+#include "icicle/coefficient_accumulation.h"
+#include "icicle/fields/field_config.h"
+using namespace field_config;
 
 namespace icicle {
-namespace backend {
 
-/**
- * Coefficient accumulation configuration
- */
-struct CoefficientAccumulationConfig {
-    void* stream_handle = nullptr;
-    bool is_async = false;
-};
+  using coefficientAccumulationImpl = std::function<eIcicleError(
+    const Device& device,
+    const CoefficientAccumulationData<scalar_t>& data,
+    const CoefficientAccumulationConfig& config)>;
 
-/**
- * Coefficient accumulation backend interface
- */
-template<typename S>
-class CoefficientAccumulationBackend {
-public:
-    virtual ~CoefficientAccumulationBackend() = default;
-    
-    virtual eIcicleError coefficient_accumulation(
-        const S* c_values,
-        const S* m_values,
-        const S* res,
-        S* out_buff,
-        const uint32_t nof_coef,
-        const uint32_t n_coef,
-        const CoefficientAccumulationConfig& config
-    ) = 0;
-};
+  void register_coefficient_accumulation(const std::string& deviceType, coefficientAccumulationImpl impl);
 
-/**
- * CUDA implementation of coefficient accumulation
- */
-template<typename S>
-class CudaCoefficientAccumulationBackend : public CoefficientAccumulationBackend<S> {
-public:
-    eIcicleError coefficient_accumulation(
-        const S* c_values,
-        const S* m_values,
-        const S* res,
-        S* out_buff,
-        const uint32_t nof_coef,
-        const uint32_t n_coef,
-        const CoefficientAccumulationConfig& config
-    ) override {
-        cudaStream_t stream = static_cast<cudaStream_t>(config.stream_handle);
-        
-        return icicle::cuda::coefficient_accumulation_cuda<S>(
-            c_values,
-            m_values,
-            res,
-            out_buff,
-            nof_coef,
-            n_coef,
-            stream
-        );
-    }
-};
+#define REGISTER_COEFFICIENT_ACCUMULATION_BACKEND(DEVICE_TYPE, FUNC)                                     \
+  namespace {                                                                                          \
+    static bool UNIQUE(_reg_coefficient_accumulation) = []() -> bool {                                  \
+      register_coefficient_accumulation(DEVICE_TYPE, FUNC);                                             \
+      return true;                                                                                     \
+    }();                                                                                               \
+  }
 
-} // namespace backend
 } // namespace icicle
