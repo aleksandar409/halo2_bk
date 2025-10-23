@@ -38,4 +38,10 @@ namespace icicle {
     const CoefficientAccumulationConfig& config
   );
 
+  // Raw FFI function for coefficient accumulation
+  extern "C" eIcicleError coefficient_accumulation_raw(
+    const void* data,
+    const void* config
+  );
+
 } // namespace icicle
