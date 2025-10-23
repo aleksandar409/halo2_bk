@@ -1,7 +1,9 @@
 #pragma once
 
 #include "icicle/errors.h"
-#include "icicle/backend/cuda/include/coefficient_accumulation.cuh"
+
+// Forward declaration for CUDA stream
+typedef void* cudaStream_t;
 
 namespace icicle {
 namespace backend {

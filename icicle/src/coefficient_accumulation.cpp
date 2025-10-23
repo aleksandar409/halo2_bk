@@ -1,7 +1,11 @@
 #include "icicle/backend/coefficient_accumulation_backend.h"
-#include "icicle/backend/cuda/include/coefficient_accumulation.cuh"
 #include "icicle/device_api.h"
 #include "icicle/errors.h"
+
+// Include CUDA header only when CUDA backend is available
+#ifdef CUDA_BACKEND
+#include "icicle/backend/cuda/include/coefficient_accumulation.cuh"
+#endif
 
 namespace icicle {
 
@@ -23,6 +27,7 @@ eIcicleError coefficient_accumulation_impl(
     
     // Dispatch based on device type
     if (strcmp(device.type, "CUDA") == 0) {
+#ifdef CUDA_BACKEND
         backend::CudaCoefficientAccumulationBackend<S> backend;
         return backend.coefficient_accumulation(
             c_values,
@@ -33,6 +38,18 @@ eIcicleError coefficient_accumulation_impl(
             n_coef,
             config
         );
+#else
+        // CUDA backend not available, fall back to CPU
+        return coefficient_accumulation_cpu(
+            c_values,
+            m_values,
+            res,
+            out_buff,
+            nof_coef,
+            n_coef,
+            config
+        );
+#endif
     } else if (strcmp(device.type, "CPU") == 0) {
         // CPU fallback implementation
         return coefficient_accumulation_cpu(

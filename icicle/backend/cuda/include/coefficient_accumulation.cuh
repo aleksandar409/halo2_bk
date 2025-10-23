@@ -2,7 +2,9 @@
 
 #include "icicle/backend/cuda/include/error_translation.h"
 #include "icicle/backend/cuda/include/cuda_math.h"
-#include "icicle/backend/cuda/include/coefficient_accumulation_backend.h"
+
+// Forward declaration for CUDA stream
+typedef void* cudaStream_t;
 
 namespace icicle {
 namespace cuda {
