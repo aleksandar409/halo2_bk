@@ -58,37 +58,14 @@ impl<F> CoefficientAccumulationData<F> {
     }
 }
 
-/// GPU-accelerated coefficient accumulation
-/// Processes millions of field operations in parallel on GPU
-pub fn coefficient_accumulation<F>(
-    data: &CoefficientAccumulationData<F>,
-    config: &CoefficientAccumulationConfig,
-) -> Result<(), eIcicleError>
-where
-    F: FieldImpl,
-{
-    let result = unsafe {
-        coefficient_accumulation_raw(
-            data as *const CoefficientAccumulationData<F> as *const std::ffi::c_void,
-            config as *const CoefficientAccumulationConfig as *const std::ffi::c_void,
-        )
-    };
-
-    if result == eIcicleError::Success {
-        Ok(())
-    } else {
-        Err(result)
-    }
+/// Trait for coefficient accumulation operations
+pub trait CoefficientAccumulationOps<F: FieldImpl> {
+    fn coefficient_accumulation(
+        data: &CoefficientAccumulationData<F>,
+        config: &CoefficientAccumulationConfig,
+    ) -> Result<(), eIcicleError>;
 }
 
-/// Raw FFI function for coefficient accumulation
-#[link_name = "bn254_coefficient_accumulation"]
-extern "C" {
-    fn coefficient_accumulation_raw(
-        data: *const std::ffi::c_void,
-        config: *const std::ffi::c_void,
-    ) -> eIcicleError;
-}
 
 /// Convenience function for GPU-accelerated coefficient accumulation
 pub fn accumulate_coefficients_gpu<F>(
@@ -118,7 +95,7 @@ where
         is_async: true,
     };
 
-    coefficient_accumulation(&data, &config)
+    <F as FieldImpl>::Config::coefficient_accumulation(&data, &config)
 }
 
 /// GPU-accelerated coefficient accumulation with mixed types (u32 indices + field values)
@@ -152,5 +129,45 @@ where
         is_async: true,
     };
 
-    coefficient_accumulation(&data, &config)
+    <F as FieldImpl>::Config::coefficient_accumulation(&data, &config)
+}
+
+/// Macro to implement coefficient accumulation for a specific field
+#[macro_export]
+macro_rules! impl_coefficient_accumulation {
+    (
+      $field_prefix:literal,
+      $field_prefix_ident:ident,
+      $field:ident,
+      $field_config:ident
+    ) => {
+        mod $field_prefix_ident {
+            use super::{$field, $field_config};
+            use icicle_core::coefficient_accumulation::{CoefficientAccumulationData, CoefficientAccumulationConfig, CoefficientAccumulationOps};
+            use icicle_runtime::{errors::eIcicleError, memory::HostOrDeviceSlice};
+
+            extern "C" {
+                #[link_name = concat!($field_prefix, "_coefficient_accumulation")]
+                pub(crate) fn coefficient_accumulation_ffi(
+                    data: *const CoefficientAccumulationData<$field>,
+                    config: *const CoefficientAccumulationConfig,
+                ) -> eIcicleError;
+            }
+        }
+
+        impl CoefficientAccumulationOps<$field> for $field_config {
+            fn coefficient_accumulation(
+                data: &CoefficientAccumulationData<$field>,
+                config: &CoefficientAccumulationConfig,
+            ) -> Result<(), eIcicleError> {
+                unsafe {
+                    $field_prefix_ident::coefficient_accumulation_ffi(
+                        data as *const CoefficientAccumulationData<$field>,
+                        config as *const CoefficientAccumulationConfig,
+                    )
+                    .wrap()
+                }
+            }
+        }
+    };
 }

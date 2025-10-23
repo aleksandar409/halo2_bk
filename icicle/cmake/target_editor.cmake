@@ -8,6 +8,7 @@ function(handle_field TARGET)
       src/vec_ops.cpp
       src/gate_ops.cpp
       src/permutation_ops.cpp
+      src/coefficient_accumulation.cpp
   )
 endfunction()
 
