@@ -120,3 +120,37 @@ where
 
     coefficient_accumulation(&data, &config)
 }
+
+/// GPU-accelerated coefficient accumulation with mixed types (u32 indices + field values)
+/// This function supports the correct types for the CUDA kernel:
+/// - c_values, m_values: u32 indices
+/// - res, out_buff: field values
+pub fn accumulate_coefficients_gpu_mixed<F>(
+    c_values: &[u32],
+    m_values: &[u32],
+    res: &[F],
+    out_buff: &mut [F],
+    nof_coef: u32,
+    n_coef: u32,
+    stream: &IcicleStreamHandle,
+) -> Result<(), eIcicleError>
+where
+    F: FieldImpl,
+{
+    let data = CoefficientAccumulationData::new(
+        c_values.as_ptr() as *const F,  // Cast u32* to F* for the data structure
+        m_values.as_ptr() as *const F,  // Cast u32* to F* for the data structure
+        res.as_ptr(),
+        out_buff.as_mut_ptr(),
+        nof_coef,
+        n_coef,
+    );
+
+    let config = CoefficientAccumulationConfig {
+        stream_handle: *stream,
+        is_data_on_device: true,
+        is_async: true,
+    };
+
+    coefficient_accumulation(&data, &config)
+}
