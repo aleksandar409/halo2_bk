@@ -43,6 +43,7 @@ add_library(icicle_device SHARED
   src/device_api.cpp
   src/runtime.cpp
   src/config_extension.cpp
+  src/coefficient_accumulation.cpp
 )
 include_directories(include)
 
