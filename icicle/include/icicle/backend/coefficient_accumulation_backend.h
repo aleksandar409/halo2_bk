@@ -9,7 +9,7 @@ namespace icicle {
 
   using coefficientAccumulationImpl = std::function<eIcicleError(
     const Device& device,
-    const CoefficientAccumulationData<scalar_t>& data,
+    const CoefficientAccumulationData<field_config::scalar_t>& data,
     const CoefficientAccumulationConfig& config)>;
 
   void register_coefficient_accumulation(const std::string& deviceType, coefficientAccumulationImpl impl);
