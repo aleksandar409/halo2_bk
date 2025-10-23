@@ -85,10 +85,10 @@ eIcicleError coefficient_accumulation_cuda(
     // Check for kernel launch errors
     cudaError_t cuda_error = cudaGetLastError();
     if (cuda_error != cudaSuccess) {
-        return eIcicleError::CUDA_ERROR;
+        return eIcicleError::UNKNOWN_ERROR;
     }
     
-    return eIcicleError::eIcicleSuccess;
+    return eIcicleError::SUCCESS;
 }
 
 // Explicit template instantiations for BN254

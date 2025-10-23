@@ -52,7 +52,7 @@ public:
     ) override {
         cudaStream_t stream = static_cast<cudaStream_t>(config.stream_handle);
         
-        return cuda::coefficient_accumulation_cuda<S>(
+        return icicle::cuda::coefficient_accumulation_cuda<S>(
             c_values,
             m_values,
             res,

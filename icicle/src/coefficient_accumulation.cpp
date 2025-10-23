@@ -1,6 +1,7 @@
 #include "icicle/backend/coefficient_accumulation_backend.h"
 #include "icicle/device_api.h"
 #include "icicle/errors.h"
+#include "icicle/curves/params/bn254.h"
 
 // Include CUDA header only when CUDA backend is available
 #ifdef CUDA_BACKEND
@@ -23,7 +24,7 @@ eIcicleError coefficient_accumulation_impl(
     const backend::CoefficientAccumulationConfig& config
 ) {
     // Get active device
-    Device device = get_active_device();
+    const Device& device = DeviceAPI::get_thread_local_device();
     
     // Dispatch based on device type
     if (strcmp(device.type, "CUDA") == 0) {
@@ -62,7 +63,7 @@ eIcicleError coefficient_accumulation_impl(
             config
         );
     } else {
-        return eIcicleError::eIcicleErrorInvalidDevice;
+        return eIcicleError::INVALID_DEVICE;
     }
 }
 
@@ -94,7 +95,7 @@ eIcicleError coefficient_accumulation_cpu(
         }
     }
     
-    return eIcicleError::eIcicleSuccess;
+    return eIcicleError::SUCCESS;
 }
 
 // Explicit template instantiations for BN254
