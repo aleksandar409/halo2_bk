@@ -73,9 +73,65 @@ pub trait CoefficientAccumulationOps<F: FieldImpl> {
 /// This function supports the correct types for the CUDA kernel:
 /// - c_values, m_values: u32 indices
 /// - res, out_buff: field values
+// GPU-accelerated version that works with device pointers
+pub fn accumulate_coefficients_gpu_device<F>(
+    c_values: *const u32,
+    m_values: *const u32,
+    res: *const F,
+    out_buff: *mut F,
+    nof_coef: u32,
+    n_coef: u32,
+    stream: &IcicleStreamHandle,
+) -> Result<(), eIcicleError>
+where
+    F: FieldImpl,
+{
+    println!("[DEBUG] Starting GPU coefficient accumulation with device pointers");
+    println!("[DEBUG] Parameters: nof_coef={}, n_coef={}", nof_coef, n_coef);
+    println!("[DEBUG] Device pointers: c_values={:?}, m_values={:?}, res={:?}, out_buff={:?}", 
+             c_values, m_values, res, out_buff);
+
+    let data = CoefficientAccumulationData::new(
+        c_values as *const F,  // Cast u32* to F* for the data structure
+        m_values as *const F,  // Cast u32* to F* for the data structure
+        res,
+        out_buff,
+        nof_coef,
+        n_coef,
+    );
+
+    let config = CoefficientAccumulationConfig {
+        stream_handle: *stream,
+        is_data_on_device: true,  // Data is on device - this will use CUDA kernel
+        is_async: true,
+    };
+
+    // Call the C++ function directly
+    extern "C" {
+        fn coefficient_accumulation_raw(
+            data: *const std::ffi::c_void,
+            config: *const std::ffi::c_void,
+        ) -> eIcicleError;
+    }
+
+    let result = unsafe {
+        coefficient_accumulation_raw(
+            &data as *const CoefficientAccumulationData<F> as *const std::ffi::c_void,
+            &config as *const CoefficientAccumulationConfig as *const std::ffi::c_void,
+        )
+    };
+
+    if result == eIcicleError::Success {
+        Ok(())
+    } else {
+        Err(result)
+    }
+}
+
+// Host-based version for fallback (keeps existing function)
 pub fn accumulate_coefficients_gpu_mixed<F>(
     c_values: &[u32],
-    m_values: &[u32],
+    m_values: &[u32], 
     res: &[F],
     out_buff: &mut [F],
     nof_coef: u32,
@@ -96,7 +152,7 @@ where
 
     let config = CoefficientAccumulationConfig {
         stream_handle: *stream,
-        is_data_on_device: true,
+        is_data_on_device: false,  // Data is on host, not device
         is_async: true,
     };
 
