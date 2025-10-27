@@ -352,7 +352,7 @@ where
             for ((circuit, advice), instances) in
                 circuits.iter().zip(advice.iter_mut()).zip(instances)
             {
-                // let start = Instant::now();
+                let start = Instant::now();
                 let mut witness = WitnessCollection {
                     k: params.k(),
                     current_phase,
@@ -367,8 +367,8 @@ where
                     usable_rows: ..unusable_rows_start,
                     _marker: std::marker::PhantomData,
                 };
-                // log::info!("--- sub evel --- 1 - 2 - 1 --- took {:?}", start.elapsed());
-                // let start = Instant::now();
+                log::info!("--- sub evel --- 1 - 2 - 1 --- took {:?}", start.elapsed());
+                let start = Instant::now();
 
                 // Synthesize the circuit to obtain the witness and other information.
                 ConcreteCircuit::FloorPlanner::synthesize(
@@ -378,7 +378,7 @@ where
                     meta.constants.clone(),
                 )?;
 
-                // log::info!("--- sub evel --- 1 - 2 - 2 --- took {:?}", start.elapsed());
+                log::info!("--- sub evel --- 1 - 2 - 2 --- took {:?}", start.elapsed());
                 // let start = Instant::now();
                 let mut advice_values = batch_invert_assigned_gpu::<Scheme::Scalar>(
                     witness
