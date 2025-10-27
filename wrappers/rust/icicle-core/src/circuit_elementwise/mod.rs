@@ -29,7 +29,7 @@ impl Default for CircuitElementwiseConfig {
 
 /// External CUDA function declarations
 extern "C" {
-    fn circuit_elementwise_add_bn254(
+    fn circuit_elementwise_add(
         a: *const u8,
         b: *const u8,
         size: u64,
@@ -37,7 +37,7 @@ extern "C" {
         result: *mut u8,
     ) -> u32;
 
-    fn circuit_elementwise_sub_bn254(
+    fn circuit_elementwise_sub(
         a: *const u8,
         b: *const u8,
         size: u64,
@@ -45,7 +45,7 @@ extern "C" {
         result: *mut u8,
     ) -> u32;
 
-    fn circuit_elementwise_mult_bn254(
+    fn circuit_elementwise_mult(
         a: *const u8,
         b: *const u8,
         size: u64,
@@ -53,7 +53,7 @@ extern "C" {
         result: *mut u8,
     ) -> u32;
 
-    fn circuit_elementwise_inverse_bn254(
+    fn circuit_elementwise_inverse(
         a: *const u8,
         size: u64,
         config: *const CircuitElementwiseConfig,
@@ -79,7 +79,7 @@ impl CircuitElementwiseOps {
         let mut result = vec![F::zero(); a.len()];
 
         unsafe {
-            let cuda_error = circuit_elementwise_add_bn254(
+            let cuda_error = circuit_elementwise_add(
                 a.as_ptr() as *const u8,
                 b.as_ptr() as *const u8,
                 size,
@@ -109,7 +109,7 @@ impl CircuitElementwiseOps {
         let mut result = vec![F::zero(); a.len()];
 
         unsafe {
-            let cuda_error = circuit_elementwise_sub_bn254(
+            let cuda_error = circuit_elementwise_sub(
                 a.as_ptr() as *const u8,
                 b.as_ptr() as *const u8,
                 size,
@@ -139,7 +139,7 @@ impl CircuitElementwiseOps {
         let mut result = vec![F::zero(); a.len()];
 
         unsafe {
-            let cuda_error = circuit_elementwise_mult_bn254(
+            let cuda_error = circuit_elementwise_mult(
                 a.as_ptr() as *const u8,
                 b.as_ptr() as *const u8,
                 size,
@@ -164,7 +164,7 @@ impl CircuitElementwiseOps {
         let mut result = vec![F::zero(); a.len()];
 
         unsafe {
-            let cuda_error = circuit_elementwise_inverse_bn254(
+            let cuda_error = circuit_elementwise_inverse(
                 a.as_ptr() as *const u8,
                 size,
                 &config as *const CircuitElementwiseConfig,
@@ -222,3 +222,4 @@ mod tests {
         assert_eq!(result, expected);
     }
 }
+

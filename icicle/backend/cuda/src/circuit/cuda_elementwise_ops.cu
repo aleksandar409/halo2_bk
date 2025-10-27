@@ -4,7 +4,7 @@
 #include <thrust/device_vector.h>
 
 #include "icicle/errors.h"
-#include "icicle/backend/circuit_elementwise_backend.h"
+#include "icicle/circuit_elementwise.h"
 #include "gpu-utils/error_handler.h"
 #include "error_translation.h"
 #include "gpu-utils/utils.h"
@@ -58,7 +58,7 @@ __global__ void elementwise_inverse_kernel(const E* a, uint64_t size, E* result)
 
 // Generic template function for element-wise operations
 template <typename E, void (*Kernel)(const E*, const E*, uint64_t, E*)>
-cudaError_t elementwise_op(
+cudaError_t circuit_elementwise_op(
     const E* a, const E* b, uint64_t size, const CircuitElementwiseConfig& config, E* result)
 {
     CHK_INIT_IF_RETURN();
@@ -95,7 +95,7 @@ cudaError_t elementwise_op(
 
 // Template function for single-input operations (like inverse)
 template <typename E, void (*Kernel)(const E*, uint64_t, E*)>
-cudaError_t elementwise_single_op(
+cudaError_t circuit_elementwise_single_op(
     const E* a, uint64_t size, const CircuitElementwiseConfig& config, E* result)
 {
     CHK_INIT_IF_RETURN();
@@ -129,18 +129,44 @@ cudaError_t elementwise_single_op(
 }
 
 // Explicit template instantiations for BN254 field
-template cudaError_t elementwise_op<field_config::bn254::scalar_t, elementwise_add_kernel>(
-    const field_config::bn254::scalar_t*, const field_config::bn254::scalar_t*, uint64_t, 
-    const CircuitElementwiseConfig&, field_config::bn254::scalar_t*);
+template cudaError_t circuit_elementwise_op<field_config::scalar_t, elementwise_add_kernel>(
+    const field_config::scalar_t*, const field_config::scalar_t*, uint64_t, 
+    const CircuitElementwiseConfig&, field_config::scalar_t*);
 
-template cudaError_t elementwise_op<field_config::bn254::scalar_t, elementwise_sub_kernel>(
-    const field_config::bn254::scalar_t*, const field_config::bn254::scalar_t*, uint64_t, 
-    const CircuitElementwiseConfig&, field_config::bn254::scalar_t*);
+template cudaError_t circuit_elementwise_op<field_config::scalar_t, elementwise_sub_kernel>(
+    const field_config::scalar_t*, const field_config::scalar_t*, uint64_t, 
+    const CircuitElementwiseConfig&, field_config::scalar_t*);
 
-template cudaError_t elementwise_op<field_config::bn254::scalar_t, elementwise_mult_kernel>(
-    const field_config::bn254::scalar_t*, const field_config::bn254::scalar_t*, uint64_t, 
-    const CircuitElementwiseConfig&, field_config::bn254::scalar_t*);
+template cudaError_t circuit_elementwise_op<field_config::scalar_t, elementwise_mult_kernel>(
+    const field_config::scalar_t*, const field_config::scalar_t*, uint64_t, 
+    const CircuitElementwiseConfig&, field_config::scalar_t*);
 
-template cudaError_t elementwise_single_op<field_config::bn254::scalar_t, elementwise_inverse_kernel>(
-    const field_config::bn254::scalar_t*, uint64_t, 
-    const CircuitElementwiseConfig&, field_config::bn254::scalar_t*);
+template cudaError_t circuit_elementwise_single_op<field_config::scalar_t, elementwise_inverse_kernel>(
+    const field_config::scalar_t*, uint64_t, 
+    const CircuitElementwiseConfig&, field_config::scalar_t*);
+
+// Function implementations for BN254 field
+cudaError_t circuit_elementwise_add(
+    const field_config::scalar_t* a, const field_config::scalar_t* b, uint64_t size, 
+    const CircuitElementwiseConfig& config, field_config::scalar_t* result) {
+    return circuit_elementwise_op<field_config::scalar_t, elementwise_add_kernel>(a, b, size, config, result);
+}
+
+cudaError_t circuit_elementwise_sub(
+    const field_config::scalar_t* a, const field_config::scalar_t* b, uint64_t size, 
+    const CircuitElementwiseConfig& config, field_config::scalar_t* result) {
+    return circuit_elementwise_op<field_config::scalar_t, elementwise_sub_kernel>(a, b, size, config, result);
+}
+
+cudaError_t circuit_elementwise_mult(
+    const field_config::scalar_t* a, const field_config::scalar_t* b, uint64_t size, 
+    const CircuitElementwiseConfig& config, field_config::scalar_t* result) {
+    return circuit_elementwise_op<field_config::scalar_t, elementwise_mult_kernel>(a, b, size, config, result);
+}
+
+cudaError_t circuit_elementwise_inverse(
+    const field_config::scalar_t* a, uint64_t size, 
+    const CircuitElementwiseConfig& config, field_config::scalar_t* result) {
+    return circuit_elementwise_single_op<field_config::scalar_t, elementwise_inverse_kernel>(a, size, config, result);
+}
+
