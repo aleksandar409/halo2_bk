@@ -5,6 +5,7 @@
 
 #include "icicle/errors.h"
 #include "icicle/circuit_elementwise.h"
+#include "icicle/backend/circuit_elementwise_backend.h"
 #include "gpu-utils/error_handler.h"
 #include "error_translation.h"
 #include "gpu-utils/utils.h"
@@ -169,4 +170,54 @@ cudaError_t circuit_elementwise_inverse(
     const CircuitElementwiseConfig& config, field_config::scalar_t* result) {
     return circuit_elementwise_single_op<field_config::scalar_t, elementwise_inverse_kernel>(a, size, config, result);
 }
+
+// Backend implementation functions that match the dispatcher interface
+eIcicleError circuit_elementwise_add_cuda_backend(
+    const Device& device,
+    const field_config::scalar_t* a,
+    const field_config::scalar_t* b,
+    uint64_t size,
+    const CircuitElementwiseConfig& config,
+    field_config::scalar_t* result) {
+    cudaError_t cuda_error = circuit_elementwise_add(a, b, size, config, result);
+    return (cuda_error == cudaSuccess) ? eIcicleError::Success : eIcicleError::UnknownError;
+}
+
+eIcicleError circuit_elementwise_sub_cuda_backend(
+    const Device& device,
+    const field_config::scalar_t* a,
+    const field_config::scalar_t* b,
+    uint64_t size,
+    const CircuitElementwiseConfig& config,
+    field_config::scalar_t* result) {
+    cudaError_t cuda_error = circuit_elementwise_sub(a, b, size, config, result);
+    return (cuda_error == cudaSuccess) ? eIcicleError::Success : eIcicleError::UnknownError;
+}
+
+eIcicleError circuit_elementwise_mult_cuda_backend(
+    const Device& device,
+    const field_config::scalar_t* a,
+    const field_config::scalar_t* b,
+    uint64_t size,
+    const CircuitElementwiseConfig& config,
+    field_config::scalar_t* result) {
+    cudaError_t cuda_error = circuit_elementwise_mult(a, b, size, config, result);
+    return (cuda_error == cudaSuccess) ? eIcicleError::Success : eIcicleError::UnknownError;
+}
+
+eIcicleError circuit_elementwise_inverse_cuda_backend(
+    const Device& device,
+    const field_config::scalar_t* a,
+    uint64_t size,
+    const CircuitElementwiseConfig& config,
+    field_config::scalar_t* result) {
+    cudaError_t cuda_error = circuit_elementwise_inverse(a, size, config, result);
+    return (cuda_error == cudaSuccess) ? eIcicleError::Success : eIcicleError::UnknownError;
+}
+
+// Register the CUDA backend implementations
+REGISTER_CIRCUIT_ELEMENTWISE_ADD_BACKEND("CUDA", circuit_elementwise_add_cuda_backend);
+REGISTER_CIRCUIT_ELEMENTWISE_SUB_BACKEND("CUDA", circuit_elementwise_sub_cuda_backend);
+REGISTER_CIRCUIT_ELEMENTWISE_MULT_BACKEND("CUDA", circuit_elementwise_mult_cuda_backend);
+REGISTER_CIRCUIT_ELEMENTWISE_INVERSE_BACKEND("CUDA", circuit_elementwise_inverse_cuda_backend);
 
