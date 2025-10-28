@@ -67,9 +67,9 @@ env_logger = "0.10.0"
 rustc-hash = "2.0.0"
 lazy_static = "1.4.0"
 # GPU Icicle integration
-icicle-core = { git = "https://github.com/Nemanja0113/micicle", rev="21422842ac7a23a39c92385769f5a11b60e98cc5", package="icicle-core" }
-icicle-bn254 = { git = "https://github.com/Nemanja0113/micicle", rev="21422842ac7a23a39c92385769f5a11b60e98cc5", package="icicle-bn254" }
-icicle-runtime = { git = "https://github.com/Nemanja0113/micicle", rev="21422842ac7a23a39c92385769f5a11b60e98cc5", package="icicle-runtime" }
+icicle-core = { git = "https://github.com/Nemanja0113/micicle", rev="a22d8ec8af8e902ab3ca280dd099ec249a11314f", package="icicle-core" }
+icicle-bn254 = { git = "https://github.com/Nemanja0113/micicle", rev="a22d8ec8af8e902ab3ca280dd099ec249a11314f", package="icicle-bn254" }
+icicle-runtime = { git = "https://github.com/Nemanja0113/micicle", rev="a22d8ec8af8e902ab3ca280dd099ec249a11314f", package="icicle-runtime" }
 rustacuda = { version = "0.1", optional = true }
 serde_derive = { version = "1", optional = true}
 bincode = { version = "1.3.3", default_features = false }
