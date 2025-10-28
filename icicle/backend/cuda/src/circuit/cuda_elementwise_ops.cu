@@ -180,7 +180,7 @@ eIcicleError circuit_elementwise_add_cuda_backend(
     const CircuitElementwiseConfig& config,
     field_config::scalar_t* result) {
     cudaError_t cuda_error = circuit_elementwise_add(a, b, size, config, result);
-    return (cuda_error == cudaSuccess) ? eIcicleError::Success : eIcicleError::UnknownError;
+    return (cuda_error == cudaSuccess) ? eIcicleError::SUCCESS : eIcicleError::UNKNOWN_ERROR;
 }
 
 eIcicleError circuit_elementwise_sub_cuda_backend(
@@ -191,7 +191,7 @@ eIcicleError circuit_elementwise_sub_cuda_backend(
     const CircuitElementwiseConfig& config,
     field_config::scalar_t* result) {
     cudaError_t cuda_error = circuit_elementwise_sub(a, b, size, config, result);
-    return (cuda_error == cudaSuccess) ? eIcicleError::Success : eIcicleError::UnknownError;
+    return (cuda_error == cudaSuccess) ? eIcicleError::SUCCESS : eIcicleError::UNKNOWN_ERROR;
 }
 
 eIcicleError circuit_elementwise_mult_cuda_backend(
@@ -202,7 +202,7 @@ eIcicleError circuit_elementwise_mult_cuda_backend(
     const CircuitElementwiseConfig& config,
     field_config::scalar_t* result) {
     cudaError_t cuda_error = circuit_elementwise_mult(a, b, size, config, result);
-    return (cuda_error == cudaSuccess) ? eIcicleError::Success : eIcicleError::UnknownError;
+    return (cuda_error == cudaSuccess) ? eIcicleError::SUCCESS : eIcicleError::UNKNOWN_ERROR;
 }
 
 eIcicleError circuit_elementwise_inverse_cuda_backend(
@@ -212,7 +212,7 @@ eIcicleError circuit_elementwise_inverse_cuda_backend(
     const CircuitElementwiseConfig& config,
     field_config::scalar_t* result) {
     cudaError_t cuda_error = circuit_elementwise_inverse(a, size, config, result);
-    return (cuda_error == cudaSuccess) ? eIcicleError::Success : eIcicleError::UnknownError;
+    return (cuda_error == cudaSuccess) ? eIcicleError::SUCCESS : eIcicleError::UNKNOWN_ERROR;
 }
 
 // Register the CUDA backend implementations
