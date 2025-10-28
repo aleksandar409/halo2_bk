@@ -51,7 +51,7 @@ __global__ void elementwise_inverse_kernel(const E* a, uint64_t size, E* result)
         if (a[idx] == E::zero()) {
             result[idx] = E::zero(); // or some special handling
         } else {
-            result[idx] = a[idx].inverse();
+            result[idx] = E::inverse(a[idx]);
         }
     }
 }
