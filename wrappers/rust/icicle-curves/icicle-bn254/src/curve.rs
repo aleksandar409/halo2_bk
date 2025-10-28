@@ -3,6 +3,7 @@ use icicle_core::{
     field::{Field, MontgomeryConvertibleField},
     impl_curve, impl_field, impl_scalar_field,
     impl_permutation_ops, impl_circuit_elementwise_ops,
+    circuit_elementwise::{CircuitElementwiseConfig, CircuitElementwiseOps},
     traits::{FieldConfig, FieldImpl, GenerateRandom},
     vec_ops::VecOpsConfig,
 };
