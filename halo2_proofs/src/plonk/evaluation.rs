@@ -1019,8 +1019,7 @@ impl<C: CurveAffine> Evaluator<C> {
 
                                 (d_inputs_prods, table_values)
                             }
-                        )
-                    );
+                        );
                         (inputs_inv_sums, (inputs_prods, table_values))
                     })
                     .collect();
