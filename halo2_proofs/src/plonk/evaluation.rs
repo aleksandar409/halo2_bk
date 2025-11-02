@@ -24,6 +24,7 @@ use icicle_runtime::{
 use maybe_rayon::iter::IntoParallelRefIterator;
 use maybe_rayon::iter::ParallelIterator;
 use maybe_rayon::iter::IndexedParallelIterator;
+use maybe_rayon::iter::IntoParallelIterator;
 use maybe_rayon::join;
 
 use super::{shuffle, ConstraintSystem, Expression};
@@ -734,9 +735,13 @@ impl<C: CurveAffine> Evaluator<C> {
 
                 // PHASE 2: Batch all evaluations
                 let batch_eval_start = std::time::Instant::now();
-                let all_evaluations: Vec<(DeviceVec<ScalarField>, (DeviceVec<ScalarField>, DeviceVec<ScalarField>))> = (0..lookups.len())
-                    .into_par_iter()
-                    .map(|n| {
+                
+                // Capture evaluators before parallel iteration
+                let lookup_evaluators: Vec<_> = self.lookups.iter().collect();
+                
+                let all_evaluations: Vec<(DeviceVec<ScalarField>, (DeviceVec<ScalarField>, DeviceVec<ScalarField>))> = lookup_evaluators
+                    .par_iter()
+                    .map(|(inputs_lookup_evaluator, table_lookup_evaluator)| {
                         let (inputs_inv_sums, (inputs_prods, table_values)) = join(
                             || {
                                 let mut stream = IcicleStream::create().unwrap();
@@ -759,8 +764,6 @@ impl<C: CurveAffine> Evaluator<C> {
                                     icicle_theta.as_ptr(),
                                     unsafe { icicle_y.as_ptr() },
                                 );
-
-                                let (inputs_lookup_evaluator, _) = &self.lookups[n];
 
                                 let mut d_inputs_inv_sum = DeviceVec::<ScalarField>::device_malloc_async(values.len(), &stream).unwrap();
                                 d_inputs_inv_sum.copy_from_host_async(h_inputs_inv_sum, &stream).unwrap();
@@ -865,8 +868,6 @@ impl<C: CurveAffine> Evaluator<C> {
                                     icicle_theta.as_ptr(),
                                     unsafe { icicle_y.as_ptr() },
                                 );
-
-                                let (inputs_lookup_evaluator, table_lookup_evaluator) = &self.lookups[n];
 
                                 let inputs_prods_vec = vec![ScalarField::one(); values.len()];
                                 let h_inputs_prods = HostSlice::from_slice(&inputs_prods_vec);
