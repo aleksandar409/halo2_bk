@@ -344,6 +344,7 @@ impl<C: CurveAffine> Evaluator<C> {
         shuffles: &[Vec<shuffle::prover::Committed<C>>],
         permutations: &[permutation::prover::Committed<C>],
     ) -> Polynomial<C::ScalarExt, ExtendedLagrangeCoeff> {
+        let total_start = std::time::Instant::now();
         let domain = &pk.vk.domain;
         let size = domain.extended_len();
         let rot_scale = 1 << (domain.extended_k() - domain.k());
@@ -360,6 +361,7 @@ impl<C: CurveAffine> Evaluator<C> {
         let icicle_l_active_row = &pk.icicle_l_active_row;
         let p = &pk.vk.cs.permutation;
 
+        log::info!("evaluate_h: Starting with domain size 2^{} (extended: {})", domain.k(), size);
         let mut values = domain.empty_extended();
 
         // Core expression evaluations
@@ -371,37 +373,66 @@ impl<C: CurveAffine> Evaluator<C> {
             .zip(permutations.iter())
         {
             let start = std::time::Instant::now();
+            
+            // Create a pool of streams for efficient reuse
+            // Using 4 streams provides good parallelism without excessive overhead
+            const NUM_STREAMS: usize = 4;
+            
             let (instance, advice) = join(
                 || {
-                    // Each polynomial gets its own stream for true GPU parallelism
+                    // Create stream pool for instance polynomials
+                    let streams: Vec<IcicleStream> = (0..NUM_STREAMS)
+                        .map(|_| IcicleStream::create().unwrap())
+                        .collect();
+                    
                     let instance: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = instance
                         .par_iter()
-                        .map(|poly| {
-                            let mut stream = IcicleStream::create().unwrap();
-                            let result = domain.coeff_to_extended(poly, &stream);
-                            // Note: stream.destroy() will synchronize automatically, no need to call it explicitly
-                            stream.destroy().unwrap();
-                            result
+                        .enumerate()
+                        .map(|(i, poly)| {
+                            // Reuse streams in a round-robin fashion
+                            let stream = &streams[i % NUM_STREAMS];
+                            domain.coeff_to_extended(poly, stream)
                         })
                         .collect();
+                    
+                    // Synchronize all streams before destroying
+                    for stream in &streams {
+                        stream.synchronize().unwrap();
+                    }
+                    for stream in streams {
+                        stream.destroy().unwrap();
+                    }
+                    
                     instance
                 },
                 || {
-                    // Each polynomial gets its own stream for true GPU parallelism
+                    // Create stream pool for advice polynomials
+                    let streams: Vec<IcicleStream> = (0..NUM_STREAMS)
+                        .map(|_| IcicleStream::create().unwrap())
+                        .collect();
+                    
                     let advice: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = advice
                         .par_iter()
-                        .map(|poly| {
-                            let mut stream = IcicleStream::create().unwrap();
-                            let result = domain.coeff_to_extended(poly, &stream);
-                            // Note: stream.destroy() will synchronize automatically
-                            stream.destroy().unwrap();
-                            result
+                        .enumerate()
+                        .map(|(i, poly)| {
+                            // Reuse streams in a round-robin fashion
+                            let stream = &streams[i % NUM_STREAMS];
+                            domain.coeff_to_extended(poly, stream)
                         })
                         .collect();
+                    
+                    // Synchronize all streams before destroying
+                    for stream in &streams {
+                        stream.synchronize().unwrap();
+                    }
+                    for stream in streams {
+                        stream.destroy().unwrap();
+                    }
+                    
                     advice
                 },
             );
-            log::info!("evaluate_h advice and instance time 1 : {:?}", start.elapsed());
+            log::info!("evaluate_h advice and instance time 1 (optimized with stream pooling): {:?}", start.elapsed());
             let start = std::time::Instant::now();
 
             let (icicle_advice, icicle_instance, icicle_challenges, icicle_beta, icicle_gamma, icicle_theta, icicle_y) = create_gate_data::<C>(
@@ -413,14 +444,14 @@ impl<C: CurveAffine> Evaluator<C> {
                 theta,
                 y,
             );
-            log::info!("evaluate_h advice and instance time 2 : {:?}", start.elapsed());
+            log::info!("evaluate_h - GPU data preparation (create_gate_data): {:?}", start.elapsed());
             let start = std::time::Instant::now();
 
             let num_instance_rows = instance.len();
             let num_advice_rows = advice.len();
             let num_instance_cols = if num_instance_rows > 0 { instance[0].len() } else { 0 };
             let num_advice_cols = if num_advice_rows > 0 { advice[0].len() } else { 0 };
-            log::info!("evaluate_h advice and instance time 3 : {:?}", start.elapsed());
+            log::info!("evaluate_h - Metadata calculation: {:?}", start.elapsed());
             let start = std::time::Instant::now();
 
             let gate_data = GateData::new(
@@ -440,7 +471,7 @@ impl<C: CurveAffine> Evaluator<C> {
                 icicle_theta.as_ptr(),
                 icicle_y.as_ptr(),
             );
-            log::info!("evaluate_h advice and instance time 4 : {:?}", start.elapsed());
+            log::info!("evaluate_h - GateData struct creation: {:?}", start.elapsed());
             let start = std::time::Instant::now();
 
             // Custom gates
@@ -500,7 +531,7 @@ impl<C: CurveAffine> Evaluator<C> {
     
                 values =  Polynomial::from_vec(halo2_result);
             }
-            log::info!("evaluate_h advice and instance time 5 : {:?}", start.elapsed());
+            log::info!("evaluate_h - Custom gates evaluation (GPU): {:?}", start.elapsed());
             let start = std::time::Instant::now();
             // Permutations - GPU Accelerated
             {
@@ -512,8 +543,8 @@ impl<C: CurveAffine> Evaluator<C> {
                     let p = &pk.vk.cs.permutation;
                     
                     // Use GPU acceleration for larger domains
-                    let use_gpu = std::env::var("USE_GPU").is_ok();
-                    // let use_gpu = size > (1 << 16); // Threshold: 2^16
+                    // Automatically enable GPU for domains larger than 2^16, or when USE_GPU env var is set
+                    let use_gpu = std::env::var("USE_GPU").is_ok() || size > (1 << 16);
                     
                     if use_gpu {
                         let mut stream = IcicleStream::create().unwrap();
@@ -664,7 +695,7 @@ impl<C: CurveAffine> Evaluator<C> {
                     }
                 }
 	        }
-            log::info!("evaluate_h advice and instance time 6 : {:?}", start.elapsed());
+            log::info!("evaluate_h - Permutation constraints (GPU/CPU): {:?}", start.elapsed());
             let start = std::time::Instant::now();
 
             // Merged Lookups section
@@ -681,16 +712,16 @@ impl<C: CurveAffine> Evaluator<C> {
 
                     let ((m_coset, phi_coset), (inputs_inv_sums, (inputs_prods, table_values))) = join(
                         || {
-                            let mut stream_m_poly = IcicleStream::create().unwrap();
-                            let mut stream_phi_poly = IcicleStream::create().unwrap();
+                            // Reuse a single stream for both polynomial transformations
+                            let mut stream = IcicleStream::create().unwrap();
 
-                            let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, &stream_m_poly);
-                            let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, &stream_phi_poly);
-
-                            stream_m_poly.synchronize().unwrap();
-                            stream_phi_poly.synchronize().unwrap();
-                            stream_m_poly.destroy().unwrap();
-                            stream_phi_poly.destroy().unwrap();
+                            let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, &stream);
+                            stream.synchronize().unwrap();
+                            
+                            let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, &stream);
+                            stream.synchronize().unwrap();
+                            
+                            stream.destroy().unwrap();
 
                             (m_coset, phi_coset)
                         },
@@ -1020,7 +1051,7 @@ impl<C: CurveAffine> Evaluator<C> {
                 let result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut icicle_previous_value, &IcicleStream::default());
                 values = Polynomial::from_vec(result);
             }
-            log::info!("evaluate_h advice and instance time 7 : {:?}", start.elapsed());
+            log::info!("evaluate_h - Lookup constraints (GPU): {:?}", start.elapsed());
             let start = std::time::Instant::now();
 
             // Shuffle constraints
@@ -1086,8 +1117,9 @@ impl<C: CurveAffine> Evaluator<C> {
                     });
                 }
             }
-            log::info!("evaluate_h advice and instance time 8 : {:?}", start.elapsed());
+            log::info!("evaluate_h - Shuffles evaluation: {:?}", start.elapsed());
         }
+        log::info!("evaluate_h: TOTAL TIME = {:?}", total_start.elapsed());
         values
     }
 }
