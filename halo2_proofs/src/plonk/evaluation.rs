@@ -699,7 +699,7 @@ impl<C: CurveAffine> Evaluator<C> {
             log::info!("evaluate_h - Permutation constraints (GPU/CPU): {:?}", start.elapsed());
             let start = std::time::Instant::now();
 
-            // Merged Lookups section
+            // Merged Lookups section - OPTIMIZED with batched polynomial transforms
             #[cfg(feature = "mv-lookup")]
             {
                 let lookup_start = std::time::Instant::now();
@@ -711,30 +711,35 @@ impl<C: CurveAffine> Evaluator<C> {
                 let h_inputs_inv_sum = HostSlice::from_slice(&inputs_inv_sum_vec);
                 log::info!("  Lookup setup: {:?}", lookup_start.elapsed());
 
-                for (n, lookup) in lookups.iter().enumerate() {
-                    let per_lookup_start = std::time::Instant::now();
+                // PHASE 1: Batch all polynomial transformations (MASSIVE SPEEDUP!)
+                let batch_poly_start = std::time::Instant::now();
+                let all_cosets: Vec<(DeviceVec<ScalarField>, DeviceVec<ScalarField>)> = lookups
+                    .par_iter()
+                    .map(|lookup| {
+                        let mut stream_m = IcicleStream::create().unwrap();
+                        let mut stream_phi = IcicleStream::create().unwrap();
+                        
+                        let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, &stream_m);
+                        let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, &stream_phi);
+                        
+                        stream_m.synchronize().unwrap();
+                        stream_phi.synchronize().unwrap();
+                        stream_m.destroy().unwrap();
+                        stream_phi.destroy().unwrap();
+                        
+                        (m_coset, phi_coset)
+                    })
+                    .collect();
+                log::info!("  Batch poly transforms for ALL lookups: {:?} (was sequential)", batch_poly_start.elapsed());
 
-                    let poly_transform_start = std::time::Instant::now();
-                    let ((m_coset, phi_coset), (inputs_inv_sums, (inputs_prods, table_values))) = join(
-                        || {
-                            // Use separate streams for parallel processing (better for large domains)
-                            let mut stream_m_poly = IcicleStream::create().unwrap();
-                            let mut stream_phi_poly = IcicleStream::create().unwrap();
-
-                            let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, &stream_m_poly);
-                            let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, &stream_phi_poly);
-
-                            stream_m_poly.synchronize().unwrap();
-                            stream_phi_poly.synchronize().unwrap();
-                            stream_m_poly.destroy().unwrap();
-                            stream_phi_poly.destroy().unwrap();
-
-                            (m_coset, phi_coset)
-                        },
-                        || join(
+                // PHASE 2: Batch all evaluations
+                let batch_eval_start = std::time::Instant::now();
+                let all_evaluations: Vec<(DeviceVec<ScalarField>, (DeviceVec<ScalarField>, DeviceVec<ScalarField>))> = (0..lookups.len())
+                    .into_par_iter()
+                    .map(|n| {
+                        let (inputs_inv_sums, (inputs_prods, table_values)) = join(
                             || {
-                                let mut stream: IcicleStream = IcicleStream::create().unwrap();
-
+                                let mut stream = IcicleStream::create().unwrap();
                                 let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
 
                                 let gate_data = GateData::new(
@@ -757,12 +762,10 @@ impl<C: CurveAffine> Evaluator<C> {
 
                                 let (inputs_lookup_evaluator, _) = &self.lookups[n];
 
-
                                 let mut d_inputs_inv_sum = DeviceVec::<ScalarField>::device_malloc_async(values.len(), &stream).unwrap();
                                 d_inputs_inv_sum.copy_from_host_async(h_inputs_inv_sum, &stream).unwrap();
 
                                 // For each compressed input column, evaluate at ω^i and add beta
-                                // This is a vector of length self.lookups[n].0.len()
                                 inputs_lookup_evaluator.iter().for_each(
                                     |input_lookup_evaluator| {
                                         let (
@@ -1018,9 +1021,17 @@ impl<C: CurveAffine> Evaluator<C> {
                             }
                         )
                     );
-                    log::info!("    Lookup {}: poly transforms & evaluations: {:?}", n, poly_transform_start.elapsed());
+                        (inputs_inv_sums, (inputs_prods, table_values))
+                    })
+                    .collect();
+                log::info!("  Batch evaluations for ALL lookups: {:?}", batch_eval_start.elapsed());
 
-                    let constraint_start = std::time::Instant::now();
+                // PHASE 3: Apply constraints sequentially (required - modifies icicle_previous_value in place)
+                let constraint_phase_start = std::time::Instant::now();
+                for (n, ((m_coset, phi_coset), (inputs_inv_sums, (inputs_prods, table_values)))) in 
+                    all_cosets.into_iter().zip(all_evaluations.into_iter()).enumerate() 
+                {
+                    let per_constraint_start = std::time::Instant::now();
                     let lookup_data = LookupData::new(
                         unsafe { table_values.as_ptr() },
                         table_values.len() as u32,
@@ -1054,9 +1065,9 @@ impl<C: CurveAffine> Evaluator<C> {
                     cfg.is_y_on_device = true;
                     cfg.is_result_on_device = true;
                     lookups_constraint(&lookup_data, &mut icicle_previous_value, &cfg).unwrap();
-                    log::info!("    Lookup {}: constraint application: {:?}", n, constraint_start.elapsed());
-                    log::info!("    Lookup {}: TOTAL: {:?}", n, per_lookup_start.elapsed());
+                    log::info!("    Lookup {}: constraint application: {:?}", n, per_constraint_start.elapsed());
                 }
+                log::info!("  Sequential constraint application for ALL lookups: {:?}", constraint_phase_start.elapsed());
 
                 let result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut icicle_previous_value, &IcicleStream::default());
                 values = Polynomial::from_vec(result);
