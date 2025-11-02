@@ -511,7 +511,9 @@ impl<C: CurveAffine> Evaluator<C> {
                     horner_value_types.len() as u32
                 );
     
-                let mut d_result = DeviceVec::device_malloc_async(values.len(), &IcicleStream::default()).unwrap();
+                // Optimize: Create stream once and reuse it
+                let mut stream = IcicleStream::create().unwrap();
+                let mut d_result = DeviceVec::device_malloc_async(values.len(), &stream).unwrap();
     
                 let mut cfg = GateOpsConfig::default();
                 cfg.is_fixed_on_device = true;

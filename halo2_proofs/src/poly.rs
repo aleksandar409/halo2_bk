@@ -9,6 +9,7 @@ use crate::SerdeFormat;
 use group::ff::{BatchInvert, Field, PrimeField};
 #[cfg(feature = "parallel-poly-read")]
 use maybe_rayon::{iter::ParallelIterator, prelude::ParallelSlice};
+use maybe_rayon::prelude::*;
 use rand_core::RngCore;
 
 use std::fmt::Debug;
@@ -334,13 +335,9 @@ pub(crate) fn batch_invert_assigned_gpu<F: Field + PrimeField>(
     
     // Perform single GPU batch inversion for ALL denominators across all polynomials
     let inverted_denoms = if !all_denominators.is_empty() {
-        log::trace!("GPU batch inverting {} denominators", all_denominators.len());
-        let gpu_start = instant::Instant::now();
         let mut d_denoms = device_vec_from_c_scalars(&all_denominators, &stream);
         inplace_invert(&mut d_denoms, &stream);
-        let inverted = c_scalars_from_device_vec(&mut d_denoms, &stream);
-        log::trace!("GPU batch inversion took: {:?}", gpu_start.elapsed());
-        inverted
+        c_scalars_from_device_vec(&mut d_denoms, &stream)
     } else {
         Vec::new()
     };
@@ -357,8 +354,7 @@ pub(crate) fn batch_invert_assigned_gpu<F: Field + PrimeField>(
         offset += has_denom.iter().filter(|&&x| x).count();
     }
     
-    // Parallel reconstruction for better performance
-    use maybe_rayon::iter::{IntoParallelRefIterator, IndexedParallelIterator, ParallelIterator};
+    // Parallel reconstruction for better performance on multi-core systems
     assigned
         .par_iter()
         .zip(has_denominator.par_iter())
