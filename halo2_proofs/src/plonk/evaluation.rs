@@ -23,6 +23,7 @@ use icicle_runtime::{
 };
 use maybe_rayon::iter::IntoParallelRefIterator;
 use maybe_rayon::iter::ParallelIterator;
+use maybe_rayon::iter::IndexedParallelIterator;
 use maybe_rayon::join;
 
 use super::{shuffle, ConstraintSystem, Expression};
@@ -385,7 +386,7 @@ impl<C: CurveAffine> Evaluator<C> {
                         .map(|_| IcicleStream::create().unwrap())
                         .collect();
                     
-                    let instance: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = instance
+                    let instance: Vec<Polynomial<C::ScalarExt, ExtendedLagrangeCoeff>> = instance
                         .par_iter()
                         .enumerate()
                         .map(|(i, poly)| {
@@ -399,7 +400,7 @@ impl<C: CurveAffine> Evaluator<C> {
                     for stream in &streams {
                         stream.synchronize().unwrap();
                     }
-                    for stream in streams {
+                    for mut stream in streams {
                         stream.destroy().unwrap();
                     }
                     
@@ -411,7 +412,7 @@ impl<C: CurveAffine> Evaluator<C> {
                         .map(|_| IcicleStream::create().unwrap())
                         .collect();
                     
-                    let advice: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = advice
+                    let advice: Vec<Polynomial<C::ScalarExt, ExtendedLagrangeCoeff>> = advice
                         .par_iter()
                         .enumerate()
                         .map(|(i, poly)| {
@@ -425,7 +426,7 @@ impl<C: CurveAffine> Evaluator<C> {
                     for stream in &streams {
                         stream.synchronize().unwrap();
                     }
-                    for stream in streams {
+                    for mut stream in streams {
                         stream.destroy().unwrap();
                     }
                     
