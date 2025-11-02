@@ -334,9 +334,13 @@ pub(crate) fn batch_invert_assigned_gpu<F: Field + PrimeField>(
     
     // Perform single GPU batch inversion for ALL denominators across all polynomials
     let inverted_denoms = if !all_denominators.is_empty() {
+        log::trace!("GPU batch inverting {} denominators", all_denominators.len());
+        let gpu_start = instant::Instant::now();
         let mut d_denoms = device_vec_from_c_scalars(&all_denominators, &stream);
         inplace_invert(&mut d_denoms, &stream);
-        c_scalars_from_device_vec(&mut d_denoms, &stream)
+        let inverted = c_scalars_from_device_vec(&mut d_denoms, &stream);
+        log::trace!("GPU batch inversion took: {:?}", gpu_start.elapsed());
+        inverted
     } else {
         Vec::new()
     };
@@ -345,17 +349,28 @@ pub(crate) fn batch_invert_assigned_gpu<F: Field + PrimeField>(
     stream.destroy().unwrap();
     
     // Reconstruct polynomials with inverted denominators
-    let mut inv_offset = 0;
+    // Optimize: Pre-compute offsets to enable parallel reconstruction
+    let mut offsets = Vec::with_capacity(has_denominator.len());
+    let mut offset = 0;
+    for has_denom in &has_denominator {
+        offsets.push(offset);
+        offset += has_denom.iter().filter(|&&x| x).count();
+    }
+    
+    // Parallel reconstruction for better performance
+    use maybe_rayon::iter::{IntoParallelRefIterator, IndexedParallelIterator, ParallelIterator};
     assigned
-        .iter()
-        .zip(has_denominator.iter())
-        .map(|(poly, has_denom)| {
+        .par_iter()
+        .zip(has_denominator.par_iter())
+        .zip(offsets.par_iter())
+        .map(|((poly, has_denom), &base_offset)| {
+            let mut local_offset = 0;
             let inv_denoms: Vec<F> = has_denom
                 .iter()
                 .map(|&has_d| {
                     if has_d {
-                        let inv = inverted_denoms[inv_offset];
-                        inv_offset += 1;
+                        let inv = inverted_denoms[base_offset + local_offset];
+                        local_offset += 1;
                         inv
                     } else {
                         F::ONE

@@ -529,9 +529,12 @@ impl<C: CurveAffine> Evaluator<C> {
                 )
                 .unwrap();
     
-                let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_result, &IcicleStream::default());
+                // Optimize: Reuse existing stream instead of creating new one
+                let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_result, &stream);
     
                 values =  Polynomial::from_vec(halo2_result);
+                stream.synchronize().unwrap();
+                stream.destroy().unwrap();
             }
             log::info!("evaluate_h - Custom gates evaluation (GPU): {:?}", start.elapsed());
             let start = std::time::Instant::now();

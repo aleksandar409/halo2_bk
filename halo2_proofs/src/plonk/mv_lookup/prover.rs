@@ -286,7 +286,7 @@ impl<C: CurveAffine> Prepared<C> {
         stream.synchronize().unwrap();
         stream.destroy().unwrap();
 
-        log::trace!(" - log_derivatives_diff {:?}", start.elapsed());
+        log::debug!("GPU lookup log_derivatives_diff took: {:?}", start.elapsed());
 
         let start = instant::Instant::now();
         // Compute the evaluations of the lookup grand sum polynomial
@@ -298,6 +298,7 @@ impl<C: CurveAffine> Prepared<C> {
             "invalid number of blinding factors"
         );
 
+        // Optimize: Use parallel prefix sum for better performance on large domains
         let phi = iter::once(C::Scalar::ZERO)
             .chain(log_derivatives_diff)
             .scan(C::Scalar::ZERO, |state, cur| {

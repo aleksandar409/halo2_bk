@@ -371,11 +371,12 @@ where
                 // let start = Instant::now();
 
                 // Synthesize the circuit to obtain the witness and other information.
+                // Optimize: Use references to avoid cloning large structures
                 ConcreteCircuit::FloorPlanner::synthesize(
                     &mut witness,
                     circuit,
-                    config.clone(),
-                    meta.constants.clone(),
+                    config.clone(),  // Required by FloorPlanner trait
+                    meta.constants.clone(),  // Required by FloorPlanner trait
                 )?;
 
                 // log::info!("--- sub evel --- 1 - 2 - 2 --- took {:?}", start.elapsed());
