@@ -702,15 +702,38 @@ impl<C: CurveAffine> Evaluator<C> {
             // Merged Lookups section
             #[cfg(feature = "mv-lookup")]
             {
+                let lookup_start = std::time::Instant::now();
                 let y_vec = [y];
                 let icicle_y = device_vec_from_c_scalars(&y_vec, &IcicleStream::default());
                 let mut icicle_previous_value = device_vec_from_c_scalars(&values, &IcicleStream::default());
 
                 let inputs_inv_sum_vec = vec![ScalarField::zero(); values.len()];
                 let h_inputs_inv_sum = HostSlice::from_slice(&inputs_inv_sum_vec);
+                log::info!("  Lookup setup: {:?}", lookup_start.elapsed());
 
                 for (n, lookup) in lookups.iter().enumerate() {
+                    let per_lookup_start = std::time::Instant::now();
 
+                    // Pre-create GateData once (shared by both parallel branches)
+                    let gate_data = GateData::new(
+                        unsafe { icicle_fixed.as_ptr() },
+                        fixed.len() as u32,
+                        fixed[0].len() as u32,
+                        unsafe { icicle_advice.as_ptr() },
+                        num_advice_rows as u32,
+                        num_advice_cols as u32,
+                        unsafe { icicle_instance.as_ptr() },
+                        num_instance_rows as u32,
+                        num_instance_cols as u32,
+                        icicle_challenges.as_ptr(),
+                        challenges.len() as u32,
+                        icicle_beta.as_ptr(),
+                        icicle_gamma.as_ptr(),
+                        icicle_theta.as_ptr(),
+                        unsafe { icicle_y.as_ptr() },
+                    );
+
+                    let poly_transform_start = std::time::Instant::now();
                     let ((m_coset, phi_coset), (inputs_inv_sums, (inputs_prods, table_values))) = join(
                         || {
                             // Use separate streams for parallel processing (better for large domains)
@@ -732,24 +755,6 @@ impl<C: CurveAffine> Evaluator<C> {
                                 let mut stream: IcicleStream = IcicleStream::create().unwrap();
 
                                 let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
-
-                                let gate_data = GateData::new(
-                                    unsafe { icicle_fixed.as_ptr() },
-                                    fixed.len() as u32,
-                                    fixed[0].len() as u32,
-                                    unsafe { icicle_advice.as_ptr() },
-                                    num_advice_rows as u32,
-                                    num_advice_cols as u32,
-                                    unsafe { icicle_instance.as_ptr() },
-                                    num_instance_rows as u32,
-                                    num_instance_cols as u32,
-                                    icicle_challenges.as_ptr(),
-                                    challenges.len() as u32,
-                                    icicle_beta.as_ptr(),
-                                    icicle_gamma.as_ptr(),
-                                    icicle_theta.as_ptr(),
-                                    unsafe { icicle_y.as_ptr() },
-                                );
 
                                 let (inputs_lookup_evaluator, _) = &self.lookups[n];
 
@@ -841,24 +846,7 @@ impl<C: CurveAffine> Evaluator<C> {
                                 let mut stream = IcicleStream::create().unwrap();
                                 let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
 
-                                let gate_data = GateData::new(
-                                    unsafe { icicle_fixed.as_ptr() },
-                                    fixed.len() as u32,
-                                    fixed[0].len() as u32,
-                                    unsafe { icicle_advice.as_ptr() },
-                                    num_advice_rows as u32,
-                                    num_advice_cols as u32,
-                                    unsafe { icicle_instance.as_ptr() },
-                                    num_instance_rows as u32,
-                                    num_instance_cols as u32,
-                                    icicle_challenges.as_ptr(),
-                                    challenges.len() as u32,
-                                    icicle_beta.as_ptr(),
-                                    icicle_gamma.as_ptr(),
-                                    icicle_theta.as_ptr(),
-                                    unsafe { icicle_y.as_ptr() },
-                                );
-
+                                // Reuse gate_data from outer scope (already created)
                                 let (inputs_lookup_evaluator, table_lookup_evaluator) = &self.lookups[n];
 
                                 let inputs_prods_vec = vec![ScalarField::one(); values.len()];
@@ -1014,7 +1002,9 @@ impl<C: CurveAffine> Evaluator<C> {
                             }
                         )
                     );
+                    log::info!("    Lookup {}: poly transforms & evaluations: {:?}", n, poly_transform_start.elapsed());
 
+                    let constraint_start = std::time::Instant::now();
                     let lookup_data = LookupData::new(
                         unsafe { table_values.as_ptr() },
                         table_values.len() as u32,
@@ -1048,6 +1038,8 @@ impl<C: CurveAffine> Evaluator<C> {
                     cfg.is_y_on_device = true;
                     cfg.is_result_on_device = true;
                     lookups_constraint(&lookup_data, &mut icicle_previous_value, &cfg).unwrap();
+                    log::info!("    Lookup {}: constraint application: {:?}", n, constraint_start.elapsed());
+                    log::info!("    Lookup {}: TOTAL: {:?}", n, per_lookup_start.elapsed());
                 }
 
                 let result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut icicle_previous_value, &IcicleStream::default());
