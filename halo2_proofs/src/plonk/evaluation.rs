@@ -713,16 +713,17 @@ impl<C: CurveAffine> Evaluator<C> {
 
                     let ((m_coset, phi_coset), (inputs_inv_sums, (inputs_prods, table_values))) = join(
                         || {
-                            // Reuse a single stream for both polynomial transformations
-                            let mut stream = IcicleStream::create().unwrap();
+                            // Use separate streams for parallel processing (better for large domains)
+                            let mut stream_m_poly = IcicleStream::create().unwrap();
+                            let mut stream_phi_poly = IcicleStream::create().unwrap();
 
-                            let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, &stream);
-                            stream.synchronize().unwrap();
-                            
-                            let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, &stream);
-                            stream.synchronize().unwrap();
-                            
-                            stream.destroy().unwrap();
+                            let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, &stream_m_poly);
+                            let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, &stream_phi_poly);
+
+                            stream_m_poly.synchronize().unwrap();
+                            stream_phi_poly.synchronize().unwrap();
+                            stream_m_poly.destroy().unwrap();
+                            stream_phi_poly.destroy().unwrap();
 
                             (m_coset, phi_coset)
                         },
