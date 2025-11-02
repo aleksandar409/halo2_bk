@@ -714,25 +714,6 @@ impl<C: CurveAffine> Evaluator<C> {
                 for (n, lookup) in lookups.iter().enumerate() {
                     let per_lookup_start = std::time::Instant::now();
 
-                    // Pre-create GateData once (shared by both parallel branches)
-                    let gate_data = GateData::new(
-                        unsafe { icicle_fixed.as_ptr() },
-                        fixed.len() as u32,
-                        fixed[0].len() as u32,
-                        unsafe { icicle_advice.as_ptr() },
-                        num_advice_rows as u32,
-                        num_advice_cols as u32,
-                        unsafe { icicle_instance.as_ptr() },
-                        num_instance_rows as u32,
-                        num_instance_cols as u32,
-                        icicle_challenges.as_ptr(),
-                        challenges.len() as u32,
-                        icicle_beta.as_ptr(),
-                        icicle_gamma.as_ptr(),
-                        icicle_theta.as_ptr(),
-                        unsafe { icicle_y.as_ptr() },
-                    );
-
                     let poly_transform_start = std::time::Instant::now();
                     let ((m_coset, phi_coset), (inputs_inv_sums, (inputs_prods, table_values))) = join(
                         || {
@@ -755,6 +736,24 @@ impl<C: CurveAffine> Evaluator<C> {
                                 let mut stream: IcicleStream = IcicleStream::create().unwrap();
 
                                 let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
+
+                                let gate_data = GateData::new(
+                                    unsafe { icicle_fixed.as_ptr() },
+                                    fixed.len() as u32,
+                                    fixed[0].len() as u32,
+                                    unsafe { icicle_advice.as_ptr() },
+                                    num_advice_rows as u32,
+                                    num_advice_cols as u32,
+                                    unsafe { icicle_instance.as_ptr() },
+                                    num_instance_rows as u32,
+                                    num_instance_cols as u32,
+                                    icicle_challenges.as_ptr(),
+                                    challenges.len() as u32,
+                                    icicle_beta.as_ptr(),
+                                    icicle_gamma.as_ptr(),
+                                    icicle_theta.as_ptr(),
+                                    unsafe { icicle_y.as_ptr() },
+                                );
 
                                 let (inputs_lookup_evaluator, _) = &self.lookups[n];
 
@@ -846,7 +845,24 @@ impl<C: CurveAffine> Evaluator<C> {
                                 let mut stream = IcicleStream::create().unwrap();
                                 let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
 
-                                // Reuse gate_data from outer scope (already created)
+                                let gate_data = GateData::new(
+                                    unsafe { icicle_fixed.as_ptr() },
+                                    fixed.len() as u32,
+                                    fixed[0].len() as u32,
+                                    unsafe { icicle_advice.as_ptr() },
+                                    num_advice_rows as u32,
+                                    num_advice_cols as u32,
+                                    unsafe { icicle_instance.as_ptr() },
+                                    num_instance_rows as u32,
+                                    num_instance_cols as u32,
+                                    icicle_challenges.as_ptr(),
+                                    challenges.len() as u32,
+                                    icicle_beta.as_ptr(),
+                                    icicle_gamma.as_ptr(),
+                                    icicle_theta.as_ptr(),
+                                    unsafe { icicle_y.as_ptr() },
+                                );
+
                                 let (inputs_lookup_evaluator, table_lookup_evaluator) = &self.lookups[n];
 
                                 let inputs_prods_vec = vec![ScalarField::one(); values.len()];
