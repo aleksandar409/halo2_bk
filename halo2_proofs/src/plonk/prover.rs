@@ -288,11 +288,11 @@ where
                 .get_mut(column.index())
                 .ok_or(Error::BoundsFailure)?;
 
-            // Batch write all values
-            for (offset, value) in values.iter().enumerate() {
-                let row = start_row + offset;
-                *column_data.get_mut(row).ok_or(Error::BoundsFailure)? = *value;
-            }
+            // Use slice copy for maximum performance
+            let dest_slice = column_data
+                .get_mut(start_row..end_row)
+                .ok_or(Error::BoundsFailure)?;
+            dest_slice.copy_from_slice(values);
 
             let elapsed = start.elapsed();
             
