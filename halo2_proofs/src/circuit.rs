@@ -277,21 +277,45 @@ impl<'r, F: Field> Region<'r, F> {
         A: Fn() -> AR,
         AR: Into<String>,
     {
+        use std::time::Instant;
+        let total_start = Instant::now();
+        
+        let batch_start = Instant::now();
         let cells = self.region.assign_advice_batch(
             &|| annotation().into(),
             column,
             start_offset,
             values,
         )?;
+        let batch_time = batch_start.elapsed();
         
         // Wrap cells in AssignedCell with evaluated field values
-        Ok(cells.into_iter().zip(values.iter()).map(|(cell, value)| {
+        let convert_start = Instant::now();
+        let result = cells.into_iter().zip(values.iter()).map(|(cell, value)| {
             AssignedCell {
                 value: Value::known(value.evaluate()),
                 cell,
                 _marker: PhantomData,
             }
-        }).collect())
+        }).collect();
+        let convert_time = convert_start.elapsed();
+        
+        let total_time = total_start.elapsed();
+        
+        // Log for large batches
+        if values.len() > 1000 && total_time.as_millis() > 5 {
+            log::info!(
+                "🔧 Region::assign_advice_batch: {} elements in {:?} (batch={:?} {:.1}%, convert={:?} {:.1}%)",
+                values.len(),
+                total_time,
+                batch_time,
+                (batch_time.as_micros() as f64 / total_time.as_micros() as f64) * 100.0,
+                convert_time,
+                (convert_time.as_micros() as f64 / total_time.as_micros() as f64) * 100.0
+            );
+        }
+        
+        Ok(result)
     }
 
     /// Assigns a constant value to the column `advice` at `offset` within this region.
