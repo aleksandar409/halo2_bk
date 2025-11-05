@@ -676,6 +676,33 @@ pub trait Assignment<F: Field> {
         A: FnOnce() -> AR,
         AR: Into<String>;
 
+    /// Batch assign advice column values (witness) to reduce function call overhead
+    /// 
+    /// This is a performance optimization that assigns multiple consecutive cells
+    /// in a single call, avoiding per-cell function call overhead.
+    fn assign_advice_batch<A, AR>(
+        &mut self,
+        annotation: A,
+        column: Column<Advice>,
+        start_row: usize,
+        values: &[Assigned<F>],
+    ) -> Result<(), Error>
+    where
+        A: FnOnce() -> AR,
+        AR: Into<String>,
+    {
+        // Default implementation: fall back to individual assignments
+        for (offset, value) in values.iter().enumerate() {
+            self.assign_advice(
+                || format!("batch_{}", offset),
+                column,
+                start_row + offset,
+                || Value::known(*value),
+            )?;
+        }
+        Ok(())
+    }
+
     /// Assign a fixed value
     fn assign_fixed<V, VR, A, AR>(
         &mut self,

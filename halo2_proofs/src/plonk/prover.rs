@@ -246,69 +246,63 @@ where
                 return Err(Error::not_enough_rows_available(self.k));
             }
 
-            // Start batch timer on first assignment
-            if self.assign_batch_start.borrow().is_none() {
-                *self.assign_batch_start.borrow_mut() = Some(Instant::now());
-            }
-
-            let closure_start = Instant::now();
-            let value = to().into_field();
-            let closure_time = closure_start.elapsed();
+            let value = to().into_field().assign()?;
             
-            let assign_start = Instant::now();
-            let assigned_value = value.assign()?;
-            let assign_time = assign_start.elapsed();
-            
-            let write_start = Instant::now();
             *self
                 .advice
                 .get_mut(column.index())
                 .and_then(|v| v.get_mut(row))
-                .ok_or(Error::BoundsFailure)? = assigned_value;
-            let write_time = write_start.elapsed();
+                .ok_or(Error::BoundsFailure)? = value;
+
+            Ok(())
+        }
+
+        fn assign_advice_batch<A, AR>(
+            &mut self,
+            _: A,
+            column: Column<Advice>,
+            start_row: usize,
+            values: &[Assigned<F>],
+        ) -> Result<(), Error>
+        where
+            A: FnOnce() -> AR,
+            AR: Into<String>,
+        {
+            let start = Instant::now();
             
-            // Accumulate times for this batch
-            *self.assign_batch_closure_time.borrow_mut() += closure_time;
-            *self.assign_batch_assign_time.borrow_mut() += assign_time;
-            *self.assign_batch_write_time.borrow_mut() += write_time;
-            *self.assign_batch_count.borrow_mut() += 1;
+            // Ignore assignment of advice column in different phase than current one.
+            if self.current_phase != column.column_type().phase {
+                return Ok(());
+            }
+
+            // Check bounds once for the entire batch
+            let end_row = start_row + values.len();
+            if end_row > self.usable_rows.end {
+                return Err(Error::not_enough_rows_available(self.k));
+            }
+
+            // Get mutable reference to the advice column once
+            let column_data = self
+                .advice
+                .get_mut(column.index())
+                .ok_or(Error::BoundsFailure)?;
+
+            // Batch write all values
+            for (offset, value) in values.iter().enumerate() {
+                let row = start_row + offset;
+                *column_data.get_mut(row).ok_or(Error::BoundsFailure)? = *value;
+            }
+
+            let elapsed = start.elapsed();
             
-            // Check batch every 10000 assignments
-            let batch_count = *self.assign_batch_count.borrow();
-            if batch_count >= 10000 {
-                let batch_total_time = self.assign_batch_start.borrow().unwrap().elapsed();
-                
-                // Only log if batch took > 10ms (bottleneck case)
-                if batch_total_time.as_millis() > 10 {
-                    let closure_time_total = *self.assign_batch_closure_time.borrow();
-                    let assign_time_total = *self.assign_batch_assign_time.borrow();
-                    let write_time_total = *self.assign_batch_write_time.borrow();
-                    
-                    let avg_time_ns = batch_total_time.as_nanos() as f64 / batch_count as f64;
-                    
-                    log::info!(
-                        "🔧 Halo2 assign_advice SLOW BATCH: {} assignments in {:?} (avg={:.0}ns/assign)",
-                        batch_count,
-                        batch_total_time,
-                        avg_time_ns
-                    );
-                    log::info!(
-                        "    closure_total={:?} ({:.1}%), assign_total={:?} ({:.1}%), write_total={:?} ({:.1}%)",
-                        closure_time_total,
-                        (closure_time_total.as_nanos() as f64 / batch_total_time.as_nanos() as f64) * 100.0,
-                        assign_time_total,
-                        (assign_time_total.as_nanos() as f64 / batch_total_time.as_nanos() as f64) * 100.0,
-                        write_time_total,
-                        (write_time_total.as_nanos() as f64 / batch_total_time.as_nanos() as f64) * 100.0
-                    );
-                }
-                
-                // Reset batch counters
-                *self.assign_batch_start.borrow_mut() = None;
-                *self.assign_batch_count.borrow_mut() = 0;
-                *self.assign_batch_closure_time.borrow_mut() = std::time::Duration::ZERO;
-                *self.assign_batch_assign_time.borrow_mut() = std::time::Duration::ZERO;
-                *self.assign_batch_write_time.borrow_mut() = std::time::Duration::ZERO;
+            // Log for large batches (>1000 elements) that take >5ms
+            if values.len() > 1000 && elapsed.as_millis() > 5 {
+                log::info!(
+                    "🔧 Halo2 assign_advice_batch: {} assignments in {:?} ({:.0}ns/assign)",
+                    values.len(),
+                    elapsed,
+                    elapsed.as_nanos() as f64 / values.len() as f64
+                );
             }
 
             Ok(())

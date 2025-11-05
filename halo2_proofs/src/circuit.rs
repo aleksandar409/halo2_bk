@@ -253,6 +253,38 @@ impl<'r, F: Field> Region<'r, F> {
         })
     }
 
+    /// Batch assign multiple advice column values (witness) to consecutive rows.
+    ///
+    /// This is a performance optimization that reduces function call overhead
+    /// by assigning multiple cells in a single call.
+    ///
+    /// # Arguments
+    /// * `annotation` - Annotation for debugging
+    /// * `column` - The advice column to assign to
+    /// * `start_offset` - The starting row offset within this region
+    /// * `values` - Slice of pre-computed Assigned values to write
+    ///
+    /// # Returns
+    /// Ok(()) on success, Error if assignment fails
+    pub fn assign_advice_batch<A, AR>(
+        &mut self,
+        annotation: A,
+        column: Column<Advice>,
+        start_offset: usize,
+        values: &[Assigned<F>],
+    ) -> Result<(), Error>
+    where
+        A: Fn() -> AR,
+        AR: Into<String>,
+    {
+        self.region.assign_advice_batch(
+            &|| annotation().into(),
+            column,
+            start_offset,
+            values,
+        )
+    }
+
     /// Assigns a constant value to the column `advice` at `offset` within this region.
     ///
     /// The constant value will be assigned to a cell within one of the fixed columns

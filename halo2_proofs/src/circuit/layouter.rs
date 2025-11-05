@@ -82,6 +82,27 @@ pub trait RegionLayouter<F: Field>: fmt::Debug + SyncDeps {
         to: &'v mut (dyn FnMut() -> Value<Assigned<F>> + 'v),
     ) -> Result<Cell, Error>;
 
+    /// Batch assign multiple advice column values (witness) to consecutive rows
+    fn assign_advice_batch<'v>(
+        &'v mut self,
+        annotation: &'v (dyn Fn() -> String + 'v),
+        column: Column<Advice>,
+        start_offset: usize,
+        values: &[Assigned<F>],
+    ) -> Result<(), Error> {
+        // Default implementation: delegate to underlying Assignment trait
+        // This will be overridden by floor planners for better performance
+        for (i, value) in values.iter().enumerate() {
+            self.assign_advice(
+                annotation,
+                column,
+                start_offset + i,
+                &mut || Value::known(*value),
+            )?;
+        }
+        Ok(())
+    }
+
     /// Assigns a constant value to the column `advice` at `offset` within this region.
     ///
     /// The constant value will be assigned to a cell within one of the fixed columns
