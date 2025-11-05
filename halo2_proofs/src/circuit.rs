@@ -272,7 +272,7 @@ impl<'r, F: Field> Region<'r, F> {
         column: Column<Advice>,
         start_offset: usize,
         values: &[Assigned<F>],
-    ) -> Result<Vec<AssignedCell<F, F>>, Error>
+    ) -> Result<Vec<AssignedCell<Assigned<F>, F>>, Error>
     where
         A: Fn() -> AR,
         AR: Into<String>,
@@ -289,15 +289,16 @@ impl<'r, F: Field> Region<'r, F> {
         )?;
         let batch_time = batch_start.elapsed();
         
-        // Wrap cells in AssignedCell with evaluated field values
+        // Wrap cells in AssignedCell WITHOUT evaluating (like regular assign_advice)
         let convert_start = Instant::now();
-        let result = cells.into_iter().zip(values.iter()).map(|(cell, value)| {
-            AssignedCell {
-                value: Value::known(value.evaluate()),
+        let mut result = Vec::with_capacity(cells.len());
+        for (cell, value) in cells.into_iter().zip(values.iter()) {
+            result.push(AssignedCell {
+                value: Value::known(*value),  // Don't evaluate! Keep as Assigned<F>
                 cell,
                 _marker: PhantomData,
-            }
-        }).collect();
+            });
+        }
         let convert_time = convert_start.elapsed();
         
         let total_time = total_start.elapsed();
