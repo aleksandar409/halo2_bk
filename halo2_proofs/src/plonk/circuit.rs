@@ -2,7 +2,7 @@ use super::{permutation, shuffle, Assigned, Error};
 use crate::circuit::layouter::SyncDeps;
 use crate::dev::metadata;
 use crate::{
-    circuit::{Layouter, Region, Value},
+    circuit::{Cell, Layouter, Region, RegionIndex, Value},
     poly::Rotation,
 };
 use core::cmp::max;
@@ -680,18 +680,21 @@ pub trait Assignment<F: Field> {
     /// 
     /// This is a performance optimization that assigns multiple consecutive cells
     /// in a single call, avoiding per-cell function call overhead.
+    /// 
+    /// Returns vector of cells for constraint tracking.
     fn assign_advice_batch<A, AR>(
         &mut self,
         annotation: A,
         column: Column<Advice>,
         start_row: usize,
         values: &[Assigned<F>],
-    ) -> Result<(), Error>
+    ) -> Result<Vec<Cell>, Error>
     where
         A: FnOnce() -> AR,
         AR: Into<String>,
     {
         // Default implementation: fall back to individual assignments
+        let mut cells = Vec::with_capacity(values.len());
         for (offset, value) in values.iter().enumerate() {
             self.assign_advice(
                 || format!("batch_{}", offset),
@@ -699,8 +702,14 @@ pub trait Assignment<F: Field> {
                 start_row + offset,
                 || Value::known(*value),
             )?;
+            // Create cell reference for tracking
+            cells.push(Cell {
+                region_index: RegionIndex::from(0),
+                row_offset: start_row + offset,
+                column: column.into(),
+            });
         }
-        Ok(())
+        Ok(cells)
     }
 
     /// Assign a fixed value

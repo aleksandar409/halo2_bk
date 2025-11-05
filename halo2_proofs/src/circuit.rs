@@ -265,24 +265,33 @@ impl<'r, F: Field> Region<'r, F> {
     /// * `values` - Slice of pre-computed Assigned values to write
     ///
     /// # Returns
-    /// Ok(()) on success, Error if assignment fails
+    /// Vector of assigned cells for constraint tracking
     pub fn assign_advice_batch<A, AR>(
         &mut self,
         annotation: A,
         column: Column<Advice>,
         start_offset: usize,
         values: &[Assigned<F>],
-    ) -> Result<(), Error>
+    ) -> Result<Vec<AssignedCell<F, F>>, Error>
     where
         A: Fn() -> AR,
         AR: Into<String>,
     {
-        self.region.assign_advice_batch(
+        let cells = self.region.assign_advice_batch(
             &|| annotation().into(),
             column,
             start_offset,
             values,
-        )
+        )?;
+        
+        // Wrap cells in AssignedCell with evaluated field values
+        Ok(cells.into_iter().zip(values.iter()).map(|(cell, value)| {
+            AssignedCell {
+                value: Value::known(value.evaluate()),
+                cell,
+                _marker: PhantomData,
+            }
+        }).collect())
     }
 
     /// Assigns a constant value to the column `advice` at `offset` within this region.

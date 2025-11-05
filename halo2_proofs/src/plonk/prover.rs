@@ -19,6 +19,7 @@ use super::{
     permutation, shuffle, vanishing, ChallengeBeta, ChallengeGamma, ChallengeTheta, ChallengeX,
     ChallengeY, Error, ProvingKey,
 };
+use crate::circuit::{Cell, RegionIndex};
 #[cfg(feature = "mv-lookup")]
 use maybe_rayon::iter::{IndexedParallelIterator, ParallelIterator};
 
@@ -263,7 +264,7 @@ where
             column: Column<Advice>,
             start_row: usize,
             values: &[Assigned<F>],
-        ) -> Result<(), Error>
+        ) -> Result<Vec<Cell>, Error>
         where
             A: FnOnce() -> AR,
             AR: Into<String>,
@@ -272,7 +273,7 @@ where
             
             // Ignore assignment of advice column in different phase than current one.
             if self.current_phase != column.column_type().phase {
-                return Ok(());
+                return Ok(Vec::new());
             }
 
             // Check bounds once for the entire batch
@@ -305,7 +306,16 @@ where
                 );
             }
 
-            Ok(())
+            // Return cell references for constraint tracking
+            let cells = (0..values.len())
+                .map(|offset| Cell {
+                    region_index: RegionIndex::from(0),
+                    row_offset: start_row + offset,
+                    column: column.into(),
+                })
+                .collect();
+
+            Ok(cells)
         }
 
         fn assign_fixed<V, VR, A, AR>(

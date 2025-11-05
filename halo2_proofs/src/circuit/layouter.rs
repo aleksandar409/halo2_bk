@@ -89,9 +89,10 @@ pub trait RegionLayouter<F: Field>: fmt::Debug + SyncDeps {
         column: Column<Advice>,
         start_offset: usize,
         values: &[Assigned<F>],
-    ) -> Result<(), Error> {
+    ) -> Result<Vec<Cell>, Error> {
         // Default implementation: delegate to underlying Assignment trait
         // This will be overridden by floor planners for better performance
+        let mut cells = Vec::with_capacity(values.len());
         for (i, value) in values.iter().enumerate() {
             self.assign_advice(
                 annotation,
@@ -99,8 +100,13 @@ pub trait RegionLayouter<F: Field>: fmt::Debug + SyncDeps {
                 start_offset + i,
                 &mut || Value::known(*value),
             )?;
+            cells.push(Cell {
+                region_index: super::RegionIndex::from(0),
+                row_offset: start_offset + i,
+                column: column.into(),
+            });
         }
-        Ok(())
+        Ok(cells)
     }
 
     /// Assigns a constant value to the column `advice` at `offset` within this region.
