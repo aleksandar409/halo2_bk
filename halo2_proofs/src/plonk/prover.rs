@@ -173,6 +173,12 @@ where
         instances: &'a [&'a [F]],
         usable_rows: RangeTo<usize>,
         _marker: std::marker::PhantomData<F>,
+        // Profiling counters (per batch of 10K assignments)
+        assign_batch_start: std::cell::RefCell<Option<Instant>>,
+        assign_batch_count: std::cell::RefCell<usize>,
+        assign_batch_closure_time: std::cell::RefCell<std::time::Duration>,
+        assign_batch_assign_time: std::cell::RefCell<std::time::Duration>,
+        assign_batch_write_time: std::cell::RefCell<std::time::Duration>,
     }
 
     impl<'a, F: Field> Assignment<F> for WitnessCollection<'a, F> {
@@ -240,11 +246,70 @@ where
                 return Err(Error::not_enough_rows_available(self.k));
             }
 
+            // Start batch timer on first assignment
+            if self.assign_batch_start.borrow().is_none() {
+                *self.assign_batch_start.borrow_mut() = Some(Instant::now());
+            }
+
+            let closure_start = Instant::now();
+            let value = to().into_field();
+            let closure_time = closure_start.elapsed();
+            
+            let assign_start = Instant::now();
+            let assigned_value = value.assign()?;
+            let assign_time = assign_start.elapsed();
+            
+            let write_start = Instant::now();
             *self
                 .advice
                 .get_mut(column.index())
                 .and_then(|v| v.get_mut(row))
-                .ok_or(Error::BoundsFailure)? = to().into_field().assign()?;
+                .ok_or(Error::BoundsFailure)? = assigned_value;
+            let write_time = write_start.elapsed();
+            
+            // Accumulate times for this batch
+            *self.assign_batch_closure_time.borrow_mut() += closure_time;
+            *self.assign_batch_assign_time.borrow_mut() += assign_time;
+            *self.assign_batch_write_time.borrow_mut() += write_time;
+            *self.assign_batch_count.borrow_mut() += 1;
+            
+            // Check batch every 10000 assignments
+            let batch_count = *self.assign_batch_count.borrow();
+            if batch_count >= 10000 {
+                let batch_total_time = self.assign_batch_start.borrow().unwrap().elapsed();
+                
+                // Only log if batch took > 10ms (bottleneck case)
+                if batch_total_time.as_millis() > 10 {
+                    let closure_time_total = *self.assign_batch_closure_time.borrow();
+                    let assign_time_total = *self.assign_batch_assign_time.borrow();
+                    let write_time_total = *self.assign_batch_write_time.borrow();
+                    
+                    let avg_time_ns = batch_total_time.as_nanos() as f64 / batch_count as f64;
+                    
+                    log::info!(
+                        "🔧 Halo2 assign_advice SLOW BATCH: {} assignments in {:?} (avg={:.0}ns/assign)",
+                        batch_count,
+                        batch_total_time,
+                        avg_time_ns
+                    );
+                    log::info!(
+                        "    closure_total={:?} ({:.1}%), assign_total={:?} ({:.1}%), write_total={:?} ({:.1}%)",
+                        closure_time_total,
+                        (closure_time_total.as_nanos() as f64 / batch_total_time.as_nanos() as f64) * 100.0,
+                        assign_time_total,
+                        (assign_time_total.as_nanos() as f64 / batch_total_time.as_nanos() as f64) * 100.0,
+                        write_time_total,
+                        (write_time_total.as_nanos() as f64 / batch_total_time.as_nanos() as f64) * 100.0
+                    );
+                }
+                
+                // Reset batch counters
+                *self.assign_batch_start.borrow_mut() = None;
+                *self.assign_batch_count.borrow_mut() = 0;
+                *self.assign_batch_closure_time.borrow_mut() = std::time::Duration::ZERO;
+                *self.assign_batch_assign_time.borrow_mut() = std::time::Duration::ZERO;
+                *self.assign_batch_write_time.borrow_mut() = std::time::Duration::ZERO;
+            }
 
             Ok(())
         }
@@ -366,6 +431,11 @@ where
                     // permutation argument.
                     usable_rows: ..unusable_rows_start,
                     _marker: std::marker::PhantomData,
+                    assign_batch_start: std::cell::RefCell::new(None),
+                    assign_batch_count: std::cell::RefCell::new(0),
+                    assign_batch_closure_time: std::cell::RefCell::new(std::time::Duration::ZERO),
+                    assign_batch_assign_time: std::cell::RefCell::new(std::time::Duration::ZERO),
+                    assign_batch_write_time: std::cell::RefCell::new(std::time::Duration::ZERO),
                 };
                 // log::info!("--- sub evel --- 1 - 2 - 1 --- took {:?}", start.elapsed());
                 // let start = Instant::now();
