@@ -678,6 +678,8 @@ pub trait Assignment<F: Field> {
 
     /// Assign multiple advice column values (witness) in a single batch operation.
     /// This is a performance optimization for assigning many consecutive cells.
+    /// 
+    /// Default implementation falls back to individual assignments for compatibility.
     fn assign_advice_batch<A, AR>(
         &mut self,
         annotation: A,
@@ -687,7 +689,15 @@ pub trait Assignment<F: Field> {
     ) -> Result<Vec<crate::circuit::Cell>, Error>
     where
         A: FnOnce() -> AR,
-        AR: Into<String>;
+        AR: Into<String>,
+    {
+        // Default implementation: fall back to individual assignments
+        // Implementations can override this for better performance
+        for (i, value) in values.iter().enumerate() {
+            self.assign_advice(|| "", column, start_row + i, || Value::known(*value))?;
+        }
+        Ok(Vec::new())
+    }
 
     /// Assign a fixed value
     fn assign_fixed<V, VR, A, AR>(
