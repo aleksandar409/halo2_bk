@@ -285,6 +285,71 @@ impl<'r, F: Field> Region<'r, F> {
         })
     }
 
+    /// Assigns multiple advice column values (witness) in a single batch operation.
+    ///
+    /// This is a performance optimization for assigning many consecutive cells.
+    /// The values must be pre-computed as `Assigned<F>` (field elements or fractions).
+    ///
+    /// # Arguments
+    /// * `annotation` - Annotation for debugging
+    /// * `column` - The advice column to assign to
+    /// * `start_offset` - The starting row offset within this region
+    /// * `values` - Slice of pre-computed Assigned values to write
+    ///
+    /// # Returns
+    /// Vector of assigned cells (with evaluated field values) for constraint tracking
+    pub fn assign_advice_batch<A, AR>(
+        &mut self,
+        annotation: A,
+        column: Column<Advice>,
+        start_offset: usize,
+        values: &[Assigned<F>],
+    ) -> Result<Vec<AssignedCell<F, F>>, Error>
+    where
+        A: Fn() -> AR,
+        AR: Into<String>,
+    {
+        use std::time::Instant;
+        let total_start = Instant::now();
+        
+        let batch_start = Instant::now();
+        let cells = self.region.assign_advice_batch(
+            &|| annotation().into(),
+            column,
+            start_offset,
+            values,
+        )?;
+        let batch_time = batch_start.elapsed();
+        
+        // Wrap cells in AssignedCell with evaluated field values
+        let convert_start = Instant::now();
+        let result = cells.into_iter().zip(values.iter()).map(|(cell, value)| {
+            AssignedCell {
+                value: Value::known(value.evaluate()),
+                cell,
+                _marker: PhantomData,
+            }
+        }).collect();
+        let convert_time = convert_start.elapsed();
+        
+        let total_time = total_start.elapsed();
+        
+        // Log for large batches
+        if values.len() > 1000 && total_time.as_millis() > 5 {
+            log::info!(
+                "🔧 Region::assign_advice_batch: {} elements in {:?} (batch={:?} {:.1}%, convert={:?} {:.1}%)",
+                values.len(),
+                total_time,
+                batch_time,
+                (batch_time.as_micros() as f64 / total_time.as_micros() as f64) * 100.0,
+                convert_time,
+                (convert_time.as_micros() as f64 / total_time.as_micros() as f64) * 100.0
+            );
+        }
+        
+        Ok(result)
+    }
+
     /// Assign the value of the instance column's cell at absolute location
     /// `row` to the column `advice` at `offset` within this region.
     ///

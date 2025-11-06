@@ -119,6 +119,21 @@ impl<F: Field> Assignment<F> for Assembly<F> {
         Ok(())
     }
 
+    fn assign_advice_batch<A, AR>(
+        &mut self,
+        _: A,
+        _: Column<Advice>,
+        _: usize,
+        _: &[Assigned<F>],
+    ) -> Result<Vec<crate::circuit::Cell>, Error>
+    where
+        A: FnOnce() -> AR,
+        AR: Into<String>,
+    {
+        // We only care about fixed columns in keygen
+        Ok(Vec::new())
+    }
+
     fn assign_fixed<V, VR, A, AR>(
         &mut self,
         _: A,

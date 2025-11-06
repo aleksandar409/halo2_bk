@@ -82,6 +82,15 @@ pub trait RegionLayouter<F: Field>: fmt::Debug + SyncDeps {
         to: &'v mut (dyn FnMut() -> Value<Assigned<F>> + 'v),
     ) -> Result<Cell, Error>;
 
+    /// Assign multiple advice column values (witness) in a batch
+    fn assign_advice_batch<'v>(
+        &'v mut self,
+        annotation: &'v (dyn Fn() -> String + 'v),
+        column: Column<Advice>,
+        offset: usize,
+        values: &[Assigned<F>],
+    ) -> Result<Vec<Cell>, Error>;
+
     /// Assigns a constant value to the column `advice` at `offset` within this region.
     ///
     /// The constant value will be assigned to a cell within one of the fixed columns
@@ -236,6 +245,27 @@ impl<F: Field> RegionLayouter<F> for RegionShape {
             row_offset: offset,
             column: column.into(),
         })
+    }
+
+    fn assign_advice_batch<'v>(
+        &'v mut self,
+        _: &'v (dyn Fn() -> String + 'v),
+        column: Column<Advice>,
+        offset: usize,
+        values: &[Assigned<F>],
+    ) -> Result<Vec<Cell>, Error> {
+        // Track column and update row count for shape analysis
+        self.columns.insert(Column::<Any>::from(column).into());
+        self.row_count = cmp::max(self.row_count, offset + values.len());
+
+        // Return cells for each assigned value
+        Ok((0..values.len())
+            .map(|i| Cell {
+                region_index: self.region_index,
+                row_offset: offset + i,
+                column: column.into(),
+            })
+            .collect())
     }
 
     fn assign_advice_from_constant<'v>(

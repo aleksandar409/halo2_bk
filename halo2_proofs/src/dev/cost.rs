@@ -214,6 +214,24 @@ impl<F: Field> Assignment<F> for Layout {
         Ok(())
     }
 
+    fn assign_advice_batch<A, AR>(
+        &mut self,
+        _: A,
+        column: Column<Advice>,
+        row: usize,
+        values: &[Assigned<F>],
+    ) -> Result<Vec<crate::circuit::Cell>, Error>
+    where
+        A: FnOnce() -> AR,
+        AR: Into<String>,
+    {
+        // Layout cost estimation: update for each row in batch
+        for i in 0..values.len() {
+            self.update(Column::<Any>::from(column).into(), row + i);
+        }
+        Ok(Vec::new())
+    }
+
     fn assign_fixed<V, VR, A, AR>(
         &mut self,
         _: A,

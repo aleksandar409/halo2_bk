@@ -494,6 +494,24 @@ impl<F: Field> Assignment<F> for MockProver<F> {
         Ok(())
     }
 
+    fn assign_advice_batch<A, AR>(
+        &mut self,
+        _: A,
+        column: Column<Advice>,
+        row: usize,
+        values: &[Assigned<F>],
+    ) -> Result<Vec<circuit::Cell>, Error>
+    where
+        A: FnOnce() -> AR,
+        AR: Into<String>,
+    {
+        // MockProver: assign each value individually (testing doesn't need optimization)
+        for (i, value) in values.iter().enumerate() {
+            self.assign_advice(|| "", column, row + i, || circuit::Value::known(*value))?;
+        }
+        Ok(Vec::new())
+    }
+
     fn assign_fixed<V, VR, A, AR>(
         &mut self,
         _: A,

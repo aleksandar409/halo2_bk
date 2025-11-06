@@ -269,6 +269,22 @@ impl<'r, F: Field> RegionLayouter<F> for TracingRegion<'r, F> {
             .map(debug_value_and_return_cell)
     }
 
+    fn assign_advice_batch<'v>(
+        &'v mut self,
+        annotation: &'v (dyn Fn() -> String + 'v),
+        column: Column<Advice>,
+        offset: usize,
+        values: &[Assigned<F>],
+    ) -> Result<Vec<Cell>, Error> {
+        let _guard =
+            debug_span!("assign_advice_batch", name = annotation(), column = ?column, offset = offset, count = values.len())
+                .entered();
+        debug!(target: "layouter", "Entered");
+        // Region::assign_advice_batch returns AssignedCell, extract just the Cell
+        self.0.assign_advice_batch(annotation, column, offset, values)
+            .map(|cells| cells.into_iter().map(|c| c.cell()).collect())
+    }
+
     fn assign_advice_from_constant<'v>(
         &'v mut self,
         annotation: &'v (dyn Fn() -> String + 'v),
@@ -435,6 +451,26 @@ impl<'cs, F: Field, CS: Assignment<F>> Assignment<F> for TracingAssignment<'cs, 
             debug!(target: "assign_advice", name = annotation, column = ?column, row = row);
         }
         self.cs.assign_advice(|| annotation, column, row, to)
+    }
+
+    fn assign_advice_batch<A, AR>(
+        &mut self,
+        annotation: A,
+        column: Column<Advice>,
+        row: usize,
+        values: &[Assigned<F>],
+    ) -> Result<Vec<crate::circuit::Cell>, Error>
+    where
+        A: FnOnce() -> AR,
+        AR: Into<String>,
+    {
+        let annotation = annotation().into();
+        if self.in_region {
+            debug!(target: "position", row = row, count = values.len());
+        } else {
+            debug!(target: "assign_advice_batch", name = annotation, column = ?column, row = row, count = values.len());
+        }
+        self.cs.assign_advice_batch(|| annotation, column, row, values)
     }
 
     fn assign_fixed<V, VR, A, AR>(

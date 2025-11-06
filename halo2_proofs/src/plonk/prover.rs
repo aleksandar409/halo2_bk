@@ -30,7 +30,7 @@ use maybe_rayon::iter::{IntoParallelIterator, IntoParallelRefIterator};
 
 use crate::{
     arithmetic::{eval_polynomial, CurveAffine},
-    circuit::Value,
+    circuit::{Cell, Value},
     plonk::Assigned,
     poly::{
         commitment::{Blind, CommitmentScheme, Params, Prover},
@@ -265,6 +265,60 @@ where
             // We only care about advice columns here
 
             Ok(())
+        }
+
+        fn assign_advice_batch<A, AR>(
+            &mut self,
+            _: A,
+            column: Column<Advice>,
+            start_row: usize,
+            values: &[Assigned<F>],
+        ) -> Result<Vec<Cell>, Error>
+        where
+            A: FnOnce() -> AR,
+            AR: Into<String>,
+        {
+            use std::time::Instant;
+            let batch_start = Instant::now();
+            
+            // Ignore assignment of advice column in different phase than current one.
+            if self.current_phase != column.column_type().phase {
+                return Ok(Vec::new());
+            }
+
+            // Check bounds once for the entire batch
+            let end_row = start_row + values.len();
+            if !self.usable_rows.contains(&start_row) || !self.usable_rows.contains(&(end_row - 1)) {
+                return Err(Error::not_enough_rows_available(self.k));
+            }
+
+            // Get mutable reference to the advice column once
+            let column_data = self
+                .advice
+                .get_mut(column.index())
+                .ok_or(Error::BoundsFailure)?;
+
+            // Use slice copy for maximum performance - single contiguous write
+            let dest_slice = column_data
+                .get_mut(start_row..end_row)
+                .ok_or(Error::BoundsFailure)?;
+            dest_slice.copy_from_slice(values);
+
+            let batch_time = batch_start.elapsed();
+            
+            // Log for large batches (>1000 elements) that take >5ms
+            if values.len() > 1000 && batch_time.as_millis() > 5 {
+                log::info!(
+                    "🔧 Halo2 WitnessCollection::assign_advice_batch: {} assignments in {:?} ({:.0}ns/assign)",
+                    values.len(),
+                    batch_time,
+                    batch_time.as_nanos() as f64 / values.len() as f64
+                );
+            }
+
+            // WitnessCollection doesn't track regions - return empty vec
+            // The floor planners (single_pass, v1) will create proper cells
+            Ok(Vec::new())
         }
 
         fn copy(

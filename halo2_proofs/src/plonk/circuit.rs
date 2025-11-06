@@ -676,6 +676,19 @@ pub trait Assignment<F: Field> {
         A: FnOnce() -> AR,
         AR: Into<String>;
 
+    /// Assign multiple advice column values (witness) in a single batch operation.
+    /// This is a performance optimization for assigning many consecutive cells.
+    fn assign_advice_batch<A, AR>(
+        &mut self,
+        annotation: A,
+        column: Column<Advice>,
+        start_row: usize,
+        values: &[Assigned<F>],
+    ) -> Result<Vec<crate::circuit::Cell>, Error>
+    where
+        A: FnOnce() -> AR,
+        AR: Into<String>;
+
     /// Assign a fixed value
     fn assign_fixed<V, VR, A, AR>(
         &mut self,

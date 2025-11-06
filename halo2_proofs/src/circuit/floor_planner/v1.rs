@@ -403,6 +403,31 @@ impl<'r, 'a, F: Field, CS: Assignment<F> + SyncDeps> RegionLayouter<F> for V1Reg
         })
     }
 
+    fn assign_advice_batch<'v>(
+        &'v mut self,
+        annotation: &'v (dyn Fn() -> String + 'v),
+        column: Column<Advice>,
+        offset: usize,
+        values: &[Assigned<F>],
+    ) -> Result<Vec<Cell>, Error> {
+        let region_start_row = *self.plan.regions[*self.region_index];
+        self.plan.cs.assign_advice_batch(
+            annotation,
+            column,
+            region_start_row + offset,
+            values,
+        )?;
+
+        // Return cells for each assigned value
+        Ok((0..values.len())
+            .map(|i| Cell {
+                region_index: self.region_index,
+                row_offset: offset + i,
+                column: column.into(),
+            })
+            .collect())
+    }
+
     fn assign_advice_from_constant<'v>(
         &'v mut self,
         annotation: &'v (dyn Fn() -> String + 'v),
