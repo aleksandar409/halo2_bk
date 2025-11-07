@@ -24,6 +24,7 @@ use icicle_runtime::{
 use maybe_rayon::iter::IntoParallelRefIterator;
 use maybe_rayon::iter::ParallelIterator;
 use maybe_rayon::join;
+use std::sync::{Arc, Mutex};
 
 use super::{shuffle, ConstraintSystem, Expression};
 
@@ -203,6 +204,99 @@ pub struct GraphEvaluator<C: CurveAffine> {
     pub calculations: Vec<CalculationInfo>,
     /// Number of intermediates
     pub num_intermediates: usize,
+    gpu_cache: Arc<Mutex<Option<Arc<GpuCalculationData>>>>,
+}
+
+#[derive(Debug)]
+struct GpuCalculationData {
+    icicle_calculations: Arc<Vec<u32>>,
+    targets: Arc<Vec<u32>>,
+    value_types: Arc<Vec<u32>>,
+    value_indices: Arc<Vec<u32>>,
+    icicle_constants: Arc<Vec<ScalarField>>,
+    icicle_rotations: Arc<Vec<i32>>,
+    size: u32,
+    num_intermediates: u32,
+    horner_value_types: Arc<Vec<u32>>,
+    horner_value_indices: Arc<Vec<u32>>,
+    horner_offsets: Arc<Vec<u32>>,
+    horner_sizes: Arc<Vec<u32>>,
+}
+
+impl GpuCalculationData {
+    fn from_graph<C: CurveAffine>(graph: &GraphEvaluator<C>) -> Self {
+        let (
+            icicle_calculations,
+            targets,
+            value_types,
+            value_indices,
+            icicle_constants,
+            icicle_rotations,
+            size,
+            num_intermediates,
+            horner_value_types,
+            horner_value_indices,
+            horner_offsets,
+            horner_sizes,
+        ) = create_calculation_data::<C>(
+            &graph.calculations,
+            &graph.constants,
+            &graph.rotations,
+            graph.num_intermediates,
+        );
+
+        Self {
+            icicle_calculations: Arc::new(icicle_calculations),
+            targets: Arc::new(targets),
+            value_types: Arc::new(value_types),
+            value_indices: Arc::new(value_indices),
+            icicle_constants: Arc::new(icicle_constants),
+            icicle_rotations: Arc::new(icicle_rotations),
+            size,
+            num_intermediates,
+            horner_value_types: Arc::new(horner_value_types),
+            horner_value_indices: Arc::new(horner_value_indices),
+            horner_offsets: Arc::new(horner_offsets),
+            horner_sizes: Arc::new(horner_sizes),
+        }
+    }
+
+    fn calculation_data(
+        &self,
+        previous_value_ptr: *const ScalarField,
+        previous_value_on_device: bool,
+        domain_len: u32,
+        rot_scale: u32,
+        isize: u32,
+    ) -> CalculationData<ScalarField> {
+        CalculationData::new(
+            self.icicle_calculations.as_slice().as_ptr(),
+            self.targets.as_slice().as_ptr(),
+            self.value_types.as_slice().as_ptr(),
+            self.value_indices.as_slice().as_ptr(),
+            self.icicle_constants.as_slice().as_ptr(),
+            self.icicle_constants.len() as u32,
+            self.icicle_rotations.as_slice().as_ptr(),
+            self.icicle_rotations.len() as u32,
+            previous_value_ptr,
+            previous_value_on_device,
+            self.size,
+            self.num_intermediates,
+            domain_len,
+            rot_scale,
+            isize,
+        )
+    }
+
+    fn horner_data(&self) -> HornerData {
+        HornerData::new(
+            self.horner_value_types.as_slice().as_ptr(),
+            self.horner_value_indices.as_slice().as_ptr(),
+            self.horner_offsets.as_slice().as_ptr(),
+            self.horner_sizes.as_slice().as_ptr(),
+            self.horner_value_types.len() as u32,
+        )
+    }
 }
 
 /// EvaluationData
@@ -358,7 +452,7 @@ impl<C: CurveAffine> Evaluator<C> {
         let icicle_l0 = &pk.icicle_l0;
         let icicle_l_last = &pk.icicle_l_last;
         let icicle_l_active_row = &pk.icicle_l_active_row;
-        let p = &pk.vk.cs.permutation;
+        let _permutation = &pk.vk.cs.permutation;
 
         let mut values = domain.empty_extended();
 
@@ -445,39 +539,17 @@ impl<C: CurveAffine> Evaluator<C> {
 
             // Custom gates
             {
-                let (icicle_calculations, targets, value_types, value_indices, icicle_constants, icicle_rotations, size, num_intermediates, horner_value_types, horner_value_indices, horner_offsets, horner_sizes) = create_calculation_data::<C>(
-                    &self.custom_gates.calculations,
-                    &self.custom_gates.constants,
-                    &self.custom_gates.rotations,
-                    self.custom_gates.num_intermediates,
-                );
-
-                let calculation_data = CalculationData::new(
-                    icicle_calculations.as_ptr(),
-                    targets.as_ptr(),
-                    value_types.as_ptr(),
-                    value_indices.as_ptr(),
-                    icicle_constants.as_ptr(),
-                    icicle_constants.len() as u32,
-                    icicle_rotations.as_ptr(),
-                    icicle_rotations.len() as u32,
+                let gpu_data = self.custom_gates.gpu_data();
+                let calculation_data = gpu_data.calculation_data(
                     std::ptr::null(),
                     true,
-                    size,
-                    num_intermediates,
                     values.len() as u32,
                     rot_scale as u32,
                     isize as u32,
                 );
-    
-                let horner_data = HornerData::new(
-                    horner_value_types.as_ptr(),
-                    horner_value_indices.as_ptr(),
-                    horner_offsets.as_ptr(),
-                    horner_sizes.as_ptr(),
-                    horner_value_types.len() as u32
-                );
-    
+
+                let horner_data = gpu_data.horner_data();
+
                 let mut d_result = DeviceVec::device_malloc_async(values.len(), &IcicleStream::default()).unwrap();
     
                 let mut cfg = GateOpsConfig::default();
@@ -714,84 +786,44 @@ impl<C: CurveAffine> Evaluator<C> {
 
                                 let (inputs_lookup_evaluator, _) = &self.lookups[n];
 
-
-                                let mut d_inputs_inv_sum = DeviceVec::<ScalarField>::device_malloc_async(values.len(), &stream).unwrap();
+                                let mut d_inputs_inv_sum =
+                                    DeviceVec::<ScalarField>::device_malloc_async(values.len(), &stream).unwrap();
                                 d_inputs_inv_sum.copy_from_host_async(h_inputs_inv_sum, &stream).unwrap();
 
-                                // For each compressed input column, evaluate at ω^i and add beta
-                                // This is a vector of length self.lookups[n].0.len()
-                                inputs_lookup_evaluator.iter().for_each(
-                                    |input_lookup_evaluator| {
-                                        let (
-                                            icicle_calculations,
-                                            targets,
-                                            value_types,
-                                            value_indices,
-                                            icicle_constants,
-                                            icicle_rotations,
-                                            size,
-                                            num_intermediates,
-                                            horner_value_types,
-                                            horner_value_indices,
-                                            horner_offsets,
-                                            horner_sizes,
-                                        ) = create_calculation_data::<C>(
-                                            &input_lookup_evaluator.calculations,
-                                            &input_lookup_evaluator.constants,
-                                            &input_lookup_evaluator.rotations,
-                                            input_lookup_evaluator.num_intermediates,
-                                        );
+                                for input_lookup_evaluator in inputs_lookup_evaluator.iter() {
+                                    let gpu_data = input_lookup_evaluator.gpu_data();
+                                    let calculation_data = gpu_data.calculation_data(
+                                        std::ptr::null(),
+                                        true,
+                                        domain.extended_len() as u32,
+                                        rot_scale as u32,
+                                        isize as u32,
+                                    );
+                                    let horner_data = gpu_data.horner_data();
 
-                                        let calculation_data = CalculationData::new(
-                                            icicle_calculations.as_ptr(),
-                                            targets.as_ptr(),
-                                            value_types.as_ptr(),
-                                            value_indices.as_ptr(),
-                                            icicle_constants.as_ptr(),
-                                            icicle_constants.len() as u32,
-                                            icicle_rotations.as_ptr(),
-                                            icicle_rotations.len() as u32,
-                                            std::ptr::null(),
-                                            true,
-                                            size,
-                                            num_intermediates,
-                                            domain.extended_len() as u32,
-                                            rot_scale as u32,
-                                            isize as u32,
-                                        );
-                                        
-                                        let horner_data = HornerData::new(
-                                            horner_value_types.as_ptr(),
-                                            horner_value_indices.as_ptr(),
-                                            horner_offsets.as_ptr(),
-                                            horner_sizes.as_ptr(),
-                                            horner_value_types.len() as u32,
-                                        );
-                                        
-                                        let mut cfg = GateOpsConfig::default();
-                                        cfg.is_async = true;
-                                        cfg.stream_handle = (&stream).into();
-                                        cfg.is_fixed_on_device = true;
-                                        cfg.is_advice_on_device = true;
-                                        cfg.is_instance_on_device = true;
-                                        cfg.is_previous_value_on_device = true;
-                                        cfg.is_result_on_device = true;
+                                    let mut cfg = GateOpsConfig::default();
+                                    cfg.is_async = true;
+                                    cfg.stream_handle = (&stream).into();
+                                    cfg.is_fixed_on_device = true;
+                                    cfg.is_advice_on_device = true;
+                                    cfg.is_instance_on_device = true;
+                                    cfg.is_previous_value_on_device = true;
+                                    cfg.is_result_on_device = true;
 
-                                        gate_evaluation(
-                                            &gate_data,
-                                            &calculation_data,
-                                            &horner_data,
-                                            &mut d_result[..],
-                                            &cfg,
-                                        )
-                                        .unwrap();
+                                    gate_evaluation(
+                                        &gate_data,
+                                        &calculation_data,
+                                        &horner_data,
+                                        &mut d_result[..],
+                                        &cfg,
+                                    )
+                                    .unwrap();
 
-                                        let cfg = VecOpsConfig::default();
-                                        inplace_invert(&mut d_result, &stream);
+                                    let cfg = VecOpsConfig::default();
+                                    inplace_invert(&mut d_result, &stream);
 
-                                        accumulate_scalars(&mut d_inputs_inv_sum, &d_result, &cfg).unwrap();
-                                    },
-                                );
+                                    accumulate_scalars(&mut d_inputs_inv_sum, &d_result, &cfg).unwrap();
+                                }
 
                                 stream.synchronize().unwrap();
                                 stream.destroy().unwrap();
@@ -834,122 +866,48 @@ impl<C: CurveAffine> Evaluator<C> {
                                     DeviceVec::<ScalarField>::device_malloc_async(values.len(), &stream).unwrap();
                                 d_inputs_prods.copy_from_host_async(h_inputs_prods, &stream).unwrap();
 
-                                inputs_lookup_evaluator
-                                    .iter()
-                                    .for_each(|input_lookup_evaluator| {
-                                        let (
-                                            icicle_calculations,
-                                            targets,
-                                            value_types,
-                                            value_indices,
-                                            icicle_constants,
-                                            icicle_rotations,
-                                            size,
-                                            num_intermediates,
-                                            horner_value_types,
-                                            horner_value_indices,
-                                            horner_offsets,
-                                            horner_sizes,
-                                        ) = create_calculation_data::<C>(
-                                            &input_lookup_evaluator.calculations,
-                                            &input_lookup_evaluator.constants,
-                                            &input_lookup_evaluator.rotations,
-                                            input_lookup_evaluator.num_intermediates,
-                                        );
-
-                                        let calculation_data = CalculationData::new(
-                                            icicle_calculations.as_ptr(),
-                                            targets.as_ptr(),
-                                            value_types.as_ptr(),
-                                            value_indices.as_ptr(),
-                                            icicle_constants.as_ptr(),
-                                            icicle_constants.len() as u32,
-                                            icicle_rotations.as_ptr(),
-                                            icicle_rotations.len() as u32,
-                                            unsafe { icicle_previous_value.as_ptr() },
-                                            false,
-                                            size,
-                                            num_intermediates,
-                                            values.len() as u32,
-                                            rot_scale as u32,
-                                            isize as u32,
-                                        );
-
-                                        let horner_data = HornerData::new(
-                                            horner_value_types.as_ptr(),
-                                            horner_value_indices.as_ptr(),
-                                            horner_offsets.as_ptr(),
-                                            horner_sizes.as_ptr(),
-                                            horner_value_types.len() as u32,
-                                        );
-
-                                        let mut cfg = GateOpsConfig::default();
-                                        cfg.is_async = true;
-                                        cfg.stream_handle = (&stream).into();
-                                        cfg.is_fixed_on_device = true;
-                                        cfg.is_advice_on_device = true;
-                                        cfg.is_instance_on_device = true;
-                                        cfg.is_previous_value_on_device = true;
-                                        cfg.is_result_on_device = true;
-
-                                        gate_evaluation(
-                                            &gate_data,
-                                            &calculation_data,
-                                            &horner_data,
-                                            &mut d_result[..],
-                                            &cfg,
-                                        )
-                                        .unwrap();
-
-                                        inplace_mul(&mut d_inputs_prods, &d_result, &stream);
-                                    });
-
-                                let table_values: DeviceVec<ScalarField> = {
-                                    let (
-                                        icicle_calculations,
-                                        targets,
-                                        value_types,
-                                        value_indices,
-                                        icicle_constants,
-                                        icicle_rotations,
-                                        size,
-                                        num_intermediates,
-                                        horner_value_types,
-                                        horner_value_indices,
-                                        horner_offsets,
-                                        horner_sizes,
-                                    ) = create_calculation_data::<C>(
-                                        &table_lookup_evaluator.calculations,
-                                        &table_lookup_evaluator.constants,
-                                        &table_lookup_evaluator.rotations,
-                                        table_lookup_evaluator.num_intermediates,
-                                    );
-
-                                    let calculation_data = CalculationData::new(
-                                        icicle_calculations.as_ptr(),
-                                        targets.as_ptr(),
-                                        value_types.as_ptr(),
-                                        value_indices.as_ptr(),
-                                        icicle_constants.as_ptr(),
-                                        icicle_constants.len() as u32,
-                                        icicle_rotations.as_ptr(),
-                                        icicle_rotations.len() as u32,
+                                for input_lookup_evaluator in inputs_lookup_evaluator.iter() {
+                                    let gpu_data = input_lookup_evaluator.gpu_data();
+                                    let calculation_data = gpu_data.calculation_data(
                                         unsafe { icicle_previous_value.as_ptr() },
                                         false,
-                                        size,
-                                        num_intermediates,
+                                        values.len() as u32,
+                                        rot_scale as u32,
+                                        isize as u32,
+                                    );
+                                    let horner_data = gpu_data.horner_data();
+
+                                    let mut cfg = GateOpsConfig::default();
+                                    cfg.is_async = true;
+                                    cfg.stream_handle = (&stream).into();
+                                    cfg.is_fixed_on_device = true;
+                                    cfg.is_advice_on_device = true;
+                                    cfg.is_instance_on_device = true;
+                                    cfg.is_previous_value_on_device = true;
+                                    cfg.is_result_on_device = true;
+
+                                    gate_evaluation(
+                                        &gate_data,
+                                        &calculation_data,
+                                        &horner_data,
+                                        &mut d_result[..],
+                                        &cfg,
+                                    )
+                                    .unwrap();
+
+                                    inplace_mul(&mut d_inputs_prods, &d_result, &stream);
+                                }
+
+                                let table_values: DeviceVec<ScalarField> = {
+                                    let gpu_data = table_lookup_evaluator.gpu_data();
+                                    let calculation_data = gpu_data.calculation_data(
+                                        unsafe { icicle_previous_value.as_ptr() },
+                                        false,
                                         domain.extended_len() as u32,
                                         rot_scale as u32,
                                         isize as u32,
                                     );
-
-                                    let horner_data = HornerData::new(
-                                        horner_value_types.as_ptr(),
-                                        horner_value_indices.as_ptr(),
-                                        horner_offsets.as_ptr(),
-                                        horner_sizes.as_ptr(),
-                                        horner_value_types.len() as u32,
-                                    );
+                                    let horner_data = gpu_data.horner_data();
 
                                     let mut cfg = GateOpsConfig::default();
                                     cfg.is_async = true;
@@ -1115,17 +1073,38 @@ impl<C: CurveAffine> Default for GraphEvaluator<C> {
             rotations: Vec::new(),
             calculations: Vec::new(),
             num_intermediates: 0,
+            gpu_cache: Arc::new(Mutex::new(None)),
         }
     }
 }
 
 impl<C: CurveAffine> GraphEvaluator<C> {
+    fn invalidate_gpu_cache(&mut self) {
+        let mut cache = self.gpu_cache.lock().unwrap();
+        *cache = None;
+    }
+
+    fn gpu_data(&self) -> Arc<GpuCalculationData> {
+        {
+            let cache = self.gpu_cache.lock().unwrap();
+            if let Some(data) = cache.as_ref() {
+                return data.clone();
+            }
+        }
+
+        let data = Arc::new(GpuCalculationData::from_graph(self));
+        let mut cache = self.gpu_cache.lock().unwrap();
+        *cache = Some(data.clone());
+        data
+    }
+
     /// Adds a rotation
     fn add_rotation(&mut self, rotation: &Rotation) -> usize {
         let position = self.rotations.iter().position(|&c| c == rotation.0);
         match position {
             Some(pos) => pos,
             None => {
+                self.invalidate_gpu_cache();
                 self.rotations.push(rotation.0);
                 self.rotations.len() - 1
             }
@@ -1138,6 +1117,7 @@ impl<C: CurveAffine> GraphEvaluator<C> {
         ValueSource::Constant(match position {
             Some(pos) => pos,
             None => {
+                self.invalidate_gpu_cache();
                 self.constants.push(*constant);
                 self.constants.len() - 1
             }
@@ -1156,6 +1136,7 @@ impl<C: CurveAffine> GraphEvaluator<C> {
         match existing_calculation {
             Some(existing_calculation) => ValueSource::Intermediate(existing_calculation.target),
             None => {
+                self.invalidate_gpu_cache();
                 let target = self.num_intermediates;
                 self.calculations.push(CalculationInfo {
                     calculation,

@@ -89,6 +89,8 @@ where
     let mut meta = ConstraintSystem::default();
     #[cfg(feature = "circuit-params")]
     let config = ConcreteCircuit::configure_with_params(&mut meta, circuits[0].params());
+    #[cfg(not(feature = "circuit-params"))]
+    let config = ConcreteCircuit::configure(&mut meta);
     log::info!("config took {:?}", start.elapsed());
     let start = Instant::now();
     // Selector optimizations cannot be applied here; use the ConstraintSystem
