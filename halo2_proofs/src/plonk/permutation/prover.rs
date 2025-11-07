@@ -108,6 +108,7 @@ impl Argument {
                 std::env::var("USE_GPU").is_ok() && crate::icicle::is_gpu_supported_field(&C::Scalar::ONE);
             let beta_device = crate::icicle::icicle_scalar_from_c_scalar(&*beta);
             let gamma_device = crate::icicle::icicle_scalar_from_c_scalar(&*gamma);
+            log::info!("        ^^^^permutation::commit: beta and gamma device took {:?}", chunk_start.elapsed());
 
             if use_gpu_denominator {
                 log::info!("    ---permutation::commit: using GPU for denominator");
