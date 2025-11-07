@@ -4,6 +4,7 @@ use group::{
     Curve,
 };
 use icicle_runtime::stream::IcicleStream;
+use instant::Instant;
 use rand_core::RngCore;
 use std::iter::{self, ExactSizeIterator};
 
@@ -61,6 +62,13 @@ impl Argument {
         mut rng: R,
         transcript: &mut T,
     ) -> Result<Committed<C>, Error> {
+        let commit_start = Instant::now();
+        log::info!(
+            "permutation::commit: start (columns={}, chunk_len={}, degree={})",
+            self.columns.len(),
+            pk.vk.cs_degree - 2,
+            pk.vk.cs_degree
+        );
         let domain = &pk.vk.domain;
 
         // How many columns can be included in a single permutation polynomial?
@@ -80,11 +88,13 @@ impl Argument {
         let mut sets = vec![];
         let mut stream = IcicleStream::create().unwrap();
 
-        for (columns, permutations) in self
+        for (chunk_idx, (columns, permutations)) in self
             .columns
             .chunks(chunk_len)
             .zip(pkey.permutations.chunks(chunk_len))
+            .enumerate()
         {
+            let chunk_start = Instant::now();
             // Goal is to compute the products of fractions
             //
             // (p_j(\omega^i) + \delta^j \omega^i \beta + \gamma) /
@@ -112,7 +122,8 @@ impl Argument {
                     }
                 });
             }
-
+            log::info!("    permutation::commit: column iteration took {:?}", chunk_start.elapsed());
+            let start = Instant::now();
             // Invert to obtain the denominator for the permutation product polynomial
             modified_values = icicle_invert(&modified_values, &stream);
             // Iterate over each column again, this time finishing the computation
@@ -137,7 +148,8 @@ impl Argument {
                 });
                 deltaomega *= &<C::Scalar as PrimeField>::DELTA;
             }
-
+            log::info!("    permutation::commit: deltaomega iteration took {:?}", start.elapsed());
+            let start = Instant::now();
             // The modified_values vector is a vector of products of fractions
             // of the form
             //
@@ -186,10 +198,23 @@ impl Argument {
                 permutation_product_coset,
                 permutation_product_blind,
             });
+            log::info!("    permutation::commit: set pushed took {:?}", start.elapsed());
+
+            log::info!(
+                "permutation::commit: chunk {} processed (columns={}) in {:?}",
+                chunk_idx,
+                columns.len(),
+                chunk_start.elapsed()
+            );
         }
 
         stream.synchronize().unwrap();
         stream.destroy().unwrap();
+
+        log::info!(
+            "permutation::commit: finished in {:?}",
+            commit_start.elapsed()
+        );
 
         Ok(Committed { sets })
     }
