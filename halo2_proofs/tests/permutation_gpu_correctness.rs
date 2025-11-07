@@ -5,6 +5,7 @@
 mod permutation_correctness {
     use ff::Field;
     use halo2_proofs::circuit::{Layouter, SimpleFloorPlanner, Value};
+    use halo2_proofs::icicle::try_load_and_set_backend_device;
     use halo2_proofs::plonk::*;
     use halo2_proofs::poly::commitment::ParamsProver;
     use halo2_proofs::poly::kzg::commitment::{KZGCommitmentScheme, ParamsKZG};
@@ -14,7 +15,6 @@ mod permutation_correctness {
     use halo2curves::bn256::{Bn256, Fr, G1Affine};
     use rand_core::OsRng;
     use std::marker::PhantomData;
-    use halo2_proofs::icicle::try_load_and_set_backend_device;
 
     // Test circuit with copy constraints (permutations)
     #[derive(Clone, Default)]
@@ -103,10 +103,30 @@ mod permutation_correctness {
                         let a2 = a0 + a1;
                         let a3 = a0 * a1;
 
-                        let c0 = region.assign_advice(|| "a0", config.advice[0], i, || Value::known(a0))?;
-                        let c1 = region.assign_advice(|| "a1", config.advice[1], i, || Value::known(a1))?;
-                        let c2 = region.assign_advice(|| "a2", config.advice[2], i, || Value::known(a2))?;
-                        let c3 = region.assign_advice(|| "a3", config.advice[3], i, || Value::known(a3))?;
+                        let c0 = region.assign_advice(
+                            || "a0",
+                            config.advice[0],
+                            i,
+                            || Value::known(a0),
+                        )?;
+                        let c1 = region.assign_advice(
+                            || "a1",
+                            config.advice[1],
+                            i,
+                            || Value::known(a1),
+                        )?;
+                        let c2 = region.assign_advice(
+                            || "a2",
+                            config.advice[2],
+                            i,
+                            || Value::known(a2),
+                        )?;
+                        let c3 = region.assign_advice(
+                            || "a3",
+                            config.advice[3],
+                            i,
+                            || Value::known(a3),
+                        )?;
 
                         cells.push((c0, c1, c2, c3));
                     }
@@ -184,7 +204,7 @@ mod permutation_correctness {
         .expect("GPU proof generation failed");
 
         let proof_gpu = transcript_gpu.finalize();
-        
+
         println!("✓ GPU proof generated ({} bytes)", proof_gpu.len());
 
         // Note: To test CPU vs GPU, you would need to:
@@ -200,7 +220,7 @@ mod permutation_correctness {
 
         let mut transcript = Blake2bRead::<_, G1Affine, Challenge255<_>>::init(&proof_gpu[..]);
         let strategy = SingleStrategy::new(&params);
-        
+
         let verify_result = verify_proof::<_, VerifierGWC<_>, _, _, _>(
             params.verifier_params(),
             &pk.get_vk(),
@@ -226,9 +246,9 @@ mod permutation_correctness {
 
         // Use k=18 which should have multiple sets with degree constraints
         let k = 18;
-        
+
         try_load_and_set_backend_device("CUDA").expect("CUDA init failed");
-        
+
         let params = ParamsKZG::<Bn256>::setup(k, OsRng);
 
         // Create circuit with many columns (forces multiple sets)
@@ -292,7 +312,7 @@ mod permutation_correctness {
 
         let instances: Vec<Fr> = vec![];
         let mut transcript = Blake2bWrite::<Vec<u8>, G1Affine, Challenge255<_>>::init(vec![]);
-        
+
         create_proof::<KZGCommitmentScheme<Bn256>, ProverGWC<_>, _, _, _, _>(
             &params,
             &pk,
@@ -398,7 +418,10 @@ mod permutation_correctness {
         // Verify blinding factors are handled correctly
         let blinding_factors = pk.vk.cs.blinding_factors();
         println!("  Blinding factors: {}", blinding_factors);
-        assert!(blinding_factors >= 5, "Expected at least 5 blinding factors");
+        assert!(
+            blinding_factors >= 5,
+            "Expected at least 5 blinding factors"
+        );
 
         let instances = vec![Fr::from(1)];
         let mut transcript = Blake2bWrite::<Vec<u8>, G1Affine, Challenge255<_>>::init(vec![]);
@@ -469,18 +492,9 @@ mod permutation_correctness {
         let proof2 = transcript2.finalize();
 
         // Proofs should be identical with same RNG seed
-        assert_eq!(
-            proof1.len(),
-            proof2.len(),
-            "Proof lengths differ"
-        );
-        assert_eq!(
-            proof1,
-            proof2,
-            "GPU proofs are non-deterministic!"
-        );
+        assert_eq!(proof1.len(), proof2.len(), "Proof lengths differ");
+        assert_eq!(proof1, proof2, "GPU proofs are non-deterministic!");
 
         println!("✓ GPU produces deterministic output");
     }
 }
-

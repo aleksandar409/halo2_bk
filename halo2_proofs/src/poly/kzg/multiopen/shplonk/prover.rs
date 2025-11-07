@@ -184,7 +184,10 @@ where
             intermediate_sets.rotation_sets,
             intermediate_sets.super_point_set,
         );
-        println!("construct_intermediate_sets time: 2 :::: {:?}", start.elapsed());
+        println!(
+            "construct_intermediate_sets time: 2 :::: {:?}",
+            start.elapsed()
+        );
         let start = Instant::now();
 
         let rotation_sets: Vec<RotationSetExtension<E::G1Affine>> = rotation_sets
@@ -213,7 +216,7 @@ where
             .into_par_iter()
             .map(quotient_contribution)
             .collect::<Vec<_>>();
-        
+
         println!("quotient_polynomials time: 5 :::: {:?}", start.elapsed());
         let start = Instant::now();
 
@@ -272,7 +275,10 @@ where
             (l_x * z_i, z_i)
         };
 
-        println!("linearisation_contribution time: 8 :::: {:?}", start.elapsed());
+        println!(
+            "linearisation_contribution time: 8 :::: {:?}",
+            start.elapsed()
+        );
         let start = Instant::now();
 
         #[allow(clippy::type_complexity)]
@@ -284,7 +290,10 @@ where
             .map(linearisation_contribution)
             .unzip();
 
-        println!("linearisation_contributions time: 9 :::: {:?}", start.elapsed());
+        println!(
+            "linearisation_contributions time: 9 :::: {:?}",
+            start.elapsed()
+        );
         let start = Instant::now();
 
         let l_x: Polynomial<E::Fr, Coeff> = linearisation_contributions

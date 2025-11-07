@@ -521,7 +521,7 @@ where
     }
     log::info!("lookups collection took {:?}", start.elapsed());
     let start = Instant::now();
-    
+
     // Sample beta challenge
     let beta: ChallengeBeta<_> = transcript.squeeze_challenge_scalar();
 
@@ -553,7 +553,7 @@ where
     log::info!("permutations collection took {:?}", start.elapsed());
     // try_load_and_set_backend_device_second("CUDA");
     log::info!("permutations count: {}", permutations.len());
-    
+
     let start = Instant::now();
     #[cfg(feature = "mv-lookup")]
     let phi_blinds = (0..pk.vk.cs.blinding_factors())
@@ -633,7 +633,7 @@ where
              }| {
                 AdviceSingle {
                     advice_polys: advice_polys
-                        .into_par_iter()  // Parallel processing of advice columns
+                        .into_par_iter() // Parallel processing of advice columns
                         .map(|poly| domain.lagrange_to_coeff(poly))
                         .collect::<Vec<_>>(),
                     advice_blinds,
@@ -642,7 +642,6 @@ where
         )
         .collect();
 
-    
     log::info!("h collection took {:?}", start.elapsed());
     let start = Instant::now();
     let h_poly = pk.ev.evaluate_h(

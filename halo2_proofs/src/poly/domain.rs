@@ -2,7 +2,10 @@
 //! domain that is of a suitable size for the application.
 
 use crate::{
-    arithmetic::{best_fft, parallelize}, fft::recursive::FFTData, icicle::{fft_on_device, fft_on_device_vec, icicle_scalars_from_c_scalars}, plonk::Assigned
+    arithmetic::{best_fft, parallelize},
+    fft::recursive::FFTData,
+    icicle::{fft_on_device, fft_on_device_vec, icicle_scalars_from_c_scalars},
+    plonk::Assigned,
 };
 
 use super::{Coeff, ExtendedLagrangeCoeff, LagrangeCoeff, Polynomial, Rotation};
@@ -329,7 +332,11 @@ impl<F: WithSmallOrderMulGroup<3>> EvaluationDomain<F> {
     }
 
     ///stream
-    pub fn lagrange_to_coeff_stream(&self, mut a: Polynomial<F, LagrangeCoeff>, stream: &IcicleStream) -> Polynomial<F, Coeff> {
+    pub fn lagrange_to_coeff_stream(
+        &self,
+        mut a: Polynomial<F, LagrangeCoeff>,
+        stream: &IcicleStream,
+    ) -> Polynomial<F, Coeff> {
         assert_eq!(a.values.len(), 1 << self.k);
 
         // Perform inverse FFT to obtain the polynomial in coefficient form

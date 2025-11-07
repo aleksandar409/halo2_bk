@@ -1,4 +1,7 @@
-use crate::icicle::{c_scalars_from_device_vec, create_calculation_data, create_gate_data, device_vec_from_c_scalars, inplace_invert, inplace_mul};
+use crate::icicle::{
+    c_scalars_from_device_vec, create_calculation_data, create_gate_data,
+    device_vec_from_c_scalars, inplace_invert, inplace_mul,
+};
 use crate::plonk::{permutation, Any, ProvingKey};
 
 #[cfg(feature = "mv-lookup")]
@@ -7,15 +10,18 @@ use crate::plonk::mv_lookup as lookup;
 use crate::poly::Basis;
 use crate::{
     arithmetic::{parallelize, CurveAffine},
-    poly::{Coeff, ExtendedLagrangeCoeff, Polynomial, Rotation}
+    poly::{Coeff, ExtendedLagrangeCoeff, Polynomial, Rotation},
 };
 
 use group::ff::{Field, PrimeField, WithSmallOrderMulGroup};
 use icicle_bn254::curve::ScalarField;
 use icicle_core::{
+    gate_ops::{
+        gate_evaluation, lookups_constraint, CalculationData, GateData, GateOpsConfig, HornerData,
+        LookupConfig, LookupData,
+    },
     traits::FieldImpl,
-    gate_ops::{GateData, LookupConfig, CalculationData, HornerData, GateOpsConfig, LookupData, gate_evaluation, lookups_constraint},
-    vec_ops::{accumulate_scalars, VecOpsConfig}
+    vec_ops::{accumulate_scalars, VecOpsConfig},
 };
 use icicle_runtime::{
     memory::{DeviceVec, HostOrDeviceSlice, HostSlice},
@@ -23,6 +29,7 @@ use icicle_runtime::{
 };
 use maybe_rayon::iter::IntoParallelRefIterator;
 use maybe_rayon::iter::ParallelIterator;
+use maybe_rayon::join;
 use std::sync::{Arc, Mutex};
 
 use super::{shuffle, ConstraintSystem, Expression};
@@ -227,17 +234,14 @@ impl LookupResourcePool {
 
     fn take(&self) -> LookupResourceGuard<'_> {
         let mut guard = self.resources.lock().unwrap();
-        let resource = guard.pop().unwrap_or_else(|| LookupResources::new(self.domain_size, self.value_size));
+        let resource = guard
+            .pop()
+            .unwrap_or_else(|| LookupResources::new(self.domain_size, self.value_size));
         drop(guard);
         LookupResourceGuard {
             pool: self,
             resource: Some(resource),
         }
-    }
-
-    fn push(&self, resource: LookupResources) {
-        let mut guard = self.resources.lock().unwrap();
-        guard.push(resource);
     }
 }
 
@@ -275,13 +279,6 @@ impl LookupResources {
     }
 }
 
-impl Drop for LookupResources {
-    fn drop(&mut self) {
-        let _ = self.stream.synchronize();
-        self.stream.destroy().unwrap();
-    }
-}
-
 struct LookupResourceGuard<'a> {
     pool: &'a LookupResourcePool,
     resource: Option<LookupResources>,
@@ -315,7 +312,9 @@ impl<'a> LookupResourceGuard<'a> {
 impl<'a> Drop for LookupResourceGuard<'a> {
     fn drop(&mut self) {
         if let Some(res) = self.resource.take() {
-            self.pool.push(res);
+            let _ = res.stream.synchronize();
+            let mut guard = self.pool.resources.lock().unwrap();
+            guard.push(res);
         }
     }
 }
@@ -578,7 +577,7 @@ impl<C: CurveAffine> Evaluator<C> {
             .zip(permutations.iter())
         {
             let start = std::time::Instant::now();
-            let (instance, advice) = ParallelIterator::join(
+            let (instance, advice) = join(
                 || {
                     // Each polynomial gets its own stream for true GPU parallelism
                     let instance: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = instance
@@ -608,10 +607,21 @@ impl<C: CurveAffine> Evaluator<C> {
                     advice
                 },
             );
-            log::info!("evaluate_h advice and instance time 1 : {:?}", start.elapsed());
+            log::info!(
+                "evaluate_h advice and instance time 1 : {:?}",
+                start.elapsed()
+            );
             let start = std::time::Instant::now();
 
-            let (icicle_advice, icicle_instance, icicle_challenges, icicle_beta, icicle_gamma, icicle_theta, icicle_y) = create_gate_data::<C>(
+            let (
+                icicle_advice,
+                icicle_instance,
+                icicle_challenges,
+                icicle_beta,
+                icicle_gamma,
+                icicle_theta,
+                icicle_y,
+            ) = create_gate_data::<C>(
                 &advice[..],
                 &instance[..],
                 challenges,
@@ -620,14 +630,28 @@ impl<C: CurveAffine> Evaluator<C> {
                 theta,
                 y,
             );
-            log::info!("evaluate_h advice and instance time 2 : {:?}", start.elapsed());
+            log::info!(
+                "evaluate_h advice and instance time 2 : {:?}",
+                start.elapsed()
+            );
             let start = std::time::Instant::now();
 
             let num_instance_rows = instance.len();
             let num_advice_rows = advice.len();
-            let num_instance_cols = if num_instance_rows > 0 { instance[0].len() } else { 0 };
-            let num_advice_cols = if num_advice_rows > 0 { advice[0].len() } else { 0 };
-            log::info!("evaluate_h advice and instance time 3 : {:?}", start.elapsed());
+            let num_instance_cols = if num_instance_rows > 0 {
+                instance[0].len()
+            } else {
+                0
+            };
+            let num_advice_cols = if num_advice_rows > 0 {
+                advice[0].len()
+            } else {
+                0
+            };
+            log::info!(
+                "evaluate_h advice and instance time 3 : {:?}",
+                start.elapsed()
+            );
             let start = std::time::Instant::now();
 
             let gate_data = GateData::new(
@@ -647,7 +671,10 @@ impl<C: CurveAffine> Evaluator<C> {
                 icicle_theta.as_ptr(),
                 icicle_y.as_ptr(),
             );
-            log::info!("evaluate_h advice and instance time 4 : {:?}", start.elapsed());
+            log::info!(
+                "evaluate_h advice and instance time 4 : {:?}",
+                start.elapsed()
+            );
             let start = std::time::Instant::now();
 
             // Custom gates
@@ -663,8 +690,9 @@ impl<C: CurveAffine> Evaluator<C> {
 
                 let horner_data = gpu_data.horner_data();
 
-                let mut d_result = DeviceVec::device_malloc_async(values.len(), &IcicleStream::default()).unwrap();
-    
+                let mut d_result =
+                    DeviceVec::device_malloc_async(values.len(), &IcicleStream::default()).unwrap();
+
                 let mut cfg = GateOpsConfig::default();
                 cfg.is_fixed_on_device = true;
                 cfg.is_advice_on_device = true;
@@ -680,12 +708,16 @@ impl<C: CurveAffine> Evaluator<C> {
                     &cfg,
                 )
                 .unwrap();
-    
-                let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_result, &IcicleStream::default());
-    
-                values =  Polynomial::from_vec(halo2_result);
+
+                let halo2_result: Vec<C::ScalarExt> =
+                    c_scalars_from_device_vec(&mut d_result, &IcicleStream::default());
+
+                values = Polynomial::from_vec(halo2_result);
             }
-            log::info!("evaluate_h advice and instance time 5 : {:?}", start.elapsed());
+            log::info!(
+                "evaluate_h advice and instance time 5 : {:?}",
+                start.elapsed()
+            );
             let start = std::time::Instant::now();
             // Permutations - GPU Accelerated
             {
@@ -695,30 +727,34 @@ impl<C: CurveAffine> Evaluator<C> {
                     let chunk_len = pk.vk.cs.degree() - 2;
                     let delta_start = beta * &C::Scalar::ZETA;
                     let p = &pk.vk.cs.permutation;
-                    
+
                     // Use GPU acceleration for larger domains
                     let use_gpu = std::env::var("USE_GPU").is_ok();
                     // let use_gpu = size > (1 << 16); // Threshold: 2^16
-                    
+
                     if use_gpu {
                         let mut stream = IcicleStream::create().unwrap();
-                        
+
                         // Upload permutation products to GPU
                         let d_perm_products: Vec<DeviceVec<ScalarField>> = sets
                             .iter()
-                            .map(|set| device_vec_from_c_scalars(&set.permutation_product_coset, &stream))
+                            .map(|set| {
+                                device_vec_from_c_scalars(&set.permutation_product_coset, &stream)
+                            })
                             .collect();
-                        
+
                         // Upload permutation cosets to GPU
-                        let d_perm_cosets: Vec<DeviceVec<ScalarField>> = pk.permutation.cosets
+                        let d_perm_cosets: Vec<DeviceVec<ScalarField>> = pk
+                            .permutation
+                            .cosets
                             .iter()
                             .map(|coset| device_vec_from_c_scalars(coset, &stream))
                             .collect();
-                        
+
                         // Prepare column metadata
                         let mut column_types = Vec::new();
                         let mut column_indices = Vec::new();
-                        
+
                         for columns_chunk in p.columns.chunks(chunk_len) {
                             for &column in columns_chunk {
                                 match column.column_type() {
@@ -729,10 +765,10 @@ impl<C: CurveAffine> Evaluator<C> {
                                 column_indices.push(column.index() as i32);
                             }
                         }
-                        
+
                         // Upload current values to GPU
                         let mut d_values = device_vec_from_c_scalars(&values, &stream);
-                        
+
                         // Call GPU kernel
                         crate::icicle::evaluate_permutation_constraints_gpu::<C>(
                             &d_perm_products,
@@ -760,15 +796,16 @@ impl<C: CurveAffine> Evaluator<C> {
                             isize,
                             blinding_factors as i32,
                             &stream,
-                        ).expect("GPU permutation evaluation failed");
-                        
+                        )
+                        .expect("GPU permutation evaluation failed");
+
                         // Copy result back
-                        let halo2_result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut d_values, &stream);
+                        let halo2_result: Vec<C::ScalarExt> =
+                            c_scalars_from_device_vec(&mut d_values, &stream);
                         values = Polynomial::from_vec(halo2_result);
-                        
+
                         stream.synchronize().unwrap();
                         stream.destroy().unwrap();
-                        
                     } else {
                         // CPU fallback for small domains
                         let last_rotation = Rotation(-((blinding_factors + 1) as i32));
@@ -781,7 +818,8 @@ impl<C: CurveAffine> Evaluator<C> {
                             for (i, value) in values.iter_mut().enumerate() {
                                 let idx = start + i;
                                 let r_next = get_rotation_idx(idx, 1, rot_scale, isize);
-                                let r_last = get_rotation_idx(idx, last_rotation.0, rot_scale, isize);
+                                let r_last =
+                                    get_rotation_idx(idx, last_rotation.0, rot_scale, isize);
 
                                 // Enforce only for the first set.
                                 // l_0(X) * (1 - z_0(X)) = 0
@@ -800,8 +838,8 @@ impl<C: CurveAffine> Evaluator<C> {
                                     if set_idx != 0 {
                                         *value = *value * y
                                             + ((set.permutation_product_coset[idx]
-                                                - permutation.sets[set_idx - 1].permutation_product_coset
-                                                    [r_last])
+                                                - permutation.sets[set_idx - 1]
+                                                    .permutation_product_coset[r_last])
                                                 * l0[idx]);
                                     }
                                 }
@@ -811,11 +849,11 @@ impl<C: CurveAffine> Evaluator<C> {
                                 // - z_i(X) \prod_j (p(X) + \delta^j \beta X + \gamma)
                                 // )
                                 let mut current_delta = delta_start * beta_term;
-                            
-                                for (set_idx_loop, ((set, columns), cosets)) in sets
-                                .iter()
-                                .zip(p.columns.chunks(chunk_len))
-                                .zip(pk.permutation.cosets.chunks(chunk_len))
+
+                                for (_set_idx_loop, ((set, columns), cosets)) in sets
+                                    .iter()
+                                    .zip(p.columns.chunks(chunk_len))
+                                    .zip(pk.permutation.cosets.chunks(chunk_len))
                                     .enumerate()
                                 {
                                     let mut left = set.permutation_product_coset[r_next];
@@ -832,11 +870,13 @@ impl<C: CurveAffine> Evaluator<C> {
                                     }
 
                                     let mut right = set.permutation_product_coset[idx];
-                                    for values in columns.iter().map(|&column| match column.column_type() {
-                                        Any::Advice(_) => &advice[column.index()],
-                                        Any::Fixed => &fixed[column.index()],
-                                        Any::Instance => &instance[column.index()],
-                                    }) {
+                                    for values in
+                                        columns.iter().map(|&column| match column.column_type() {
+                                            Any::Advice(_) => &advice[column.index()],
+                                            Any::Fixed => &fixed[column.index()],
+                                            Any::Instance => &instance[column.index()],
+                                        })
+                                    {
                                         right *= values[idx] + current_delta + gamma;
                                         current_delta *= &C::Scalar::DELTA;
                                     }
@@ -848,8 +888,11 @@ impl<C: CurveAffine> Evaluator<C> {
                         });
                     }
                 }
-	        }
-            log::info!("evaluate_h advice and instance time 6 : {:?}", start.elapsed());
+            }
+            log::info!(
+                "evaluate_h advice and instance time 6 : {:?}",
+                start.elapsed()
+            );
             let start = std::time::Instant::now();
 
             // Merged Lookups section
@@ -857,16 +900,18 @@ impl<C: CurveAffine> Evaluator<C> {
             {
                 let y_vec = [y];
                 let icicle_y = device_vec_from_c_scalars(&y_vec, &IcicleStream::default());
-                let mut icicle_previous_value = device_vec_from_c_scalars(&values, &IcicleStream::default());
- 
-                 let inputs_inv_sum_vec = vec![ScalarField::zero(); values.len()];
-                 let h_inputs_inv_sum = HostSlice::from_slice(&inputs_inv_sum_vec);
+                let mut icicle_previous_value =
+                    device_vec_from_c_scalars(&values, &IcicleStream::default());
+
+                let inputs_inv_sum_vec = vec![ScalarField::zero(); values.len()];
+                let h_inputs_inv_sum = HostSlice::from_slice(&inputs_inv_sum_vec);
                 let inputs_prods_vec = vec![ScalarField::one(); values.len()];
                 let h_inputs_prods = HostSlice::from_slice(&inputs_prods_vec);
- 
-                 let lookup_resource_pool = LookupResourcePool::new(2, domain.extended_len(), values.len());
- 
-                 for (n, lookup) in lookups.iter().enumerate() {
+
+                let lookup_resource_pool =
+                    LookupResourcePool::new(2, domain.extended_len(), values.len());
+
+                for (n, lookup) in lookups.iter().enumerate() {
                     let lookup_start = std::time::Instant::now();
 
                     let coset_start = std::time::Instant::now();
@@ -880,7 +925,9 @@ impl<C: CurveAffine> Evaluator<C> {
                     inv_guard.prepare(domain.extended_len(), values.len());
                     let (inv_stream, inv_result, inv_accum, _) = inv_guard.borrow();
 
-                    inv_accum.copy_from_host_async(h_inputs_inv_sum, inv_stream).unwrap();
+                    inv_accum
+                        .copy_from_host_async(h_inputs_inv_sum, inv_stream)
+                        .unwrap();
 
                     let inv_sum_start = std::time::Instant::now();
                     for input_lookup_evaluator in self.lookups[n].0.iter() {
@@ -913,8 +960,8 @@ impl<C: CurveAffine> Evaluator<C> {
                         .unwrap();
 
                         let vec_cfg = VecOpsConfig::default();
-                        inplace_invert(&mut inv_result, inv_stream);
-                        accumulate_scalars(inv_accum, &inv_result, &vec_cfg).unwrap();
+                        inplace_invert(inv_result, &*inv_stream);
+                        accumulate_scalars(inv_accum, inv_result, &vec_cfg).unwrap();
                     }
                     inv_stream.synchronize().unwrap();
                     log::info!(
@@ -926,7 +973,9 @@ impl<C: CurveAffine> Evaluator<C> {
                     prod_guard.prepare(domain.extended_len(), values.len());
                     let (prod_stream, prod_result, prod_accum, prod_scratch) = prod_guard.borrow();
 
-                    prod_accum.copy_from_host_async(h_inputs_prods, prod_stream).unwrap();
+                    prod_accum
+                        .copy_from_host_async(h_inputs_prods, prod_stream)
+                        .unwrap();
 
                     let products_start = std::time::Instant::now();
                     for input_lookup_evaluator in self.lookups[n].0.iter() {
@@ -958,7 +1007,7 @@ impl<C: CurveAffine> Evaluator<C> {
                         )
                         .unwrap();
 
-                        inplace_mul(prod_accum, &prod_result, &*prod_stream);
+                        inplace_mul(prod_accum, &*prod_result, &*prod_stream);
                     }
 
                     let table_gpu_data = self.lookups[n].1.gpu_data();
@@ -1036,16 +1085,23 @@ impl<C: CurveAffine> Evaluator<C> {
                     log::info!("evaluate_h lookup[{n}] total: {:?}", lookup_start.elapsed());
                 }
 
-                let result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut icicle_previous_value, &IcicleStream::default());
+                let result: Vec<C::ScalarExt> =
+                    c_scalars_from_device_vec(&mut icicle_previous_value, &IcicleStream::default());
                 values = Polynomial::from_vec(result);
             }
-            log::info!("evaluate_h advice and instance time 7 : {:?}", start.elapsed());
+            log::info!(
+                "evaluate_h advice and instance time 7 : {:?}",
+                start.elapsed()
+            );
             let start = std::time::Instant::now();
 
             // Shuffle constraints
             {
                 for (n, shuffle) in shuffles.iter().enumerate() {
-                    let product_coset = pk.vk.domain.coeff_to_extended(&shuffle.product_poly, &IcicleStream::default());
+                    let product_coset = pk
+                        .vk
+                        .domain
+                        .coeff_to_extended(&shuffle.product_poly, &IcicleStream::default());
 
                     // Shuffle constraints
                     parallelize(&mut values, |values, start| {
@@ -1105,7 +1161,10 @@ impl<C: CurveAffine> Evaluator<C> {
                     });
                 }
             }
-            log::info!("evaluate_h advice and instance time 8 : {:?}", start.elapsed());
+            log::info!(
+                "evaluate_h advice and instance time 8 : {:?}",
+                start.elapsed()
+            );
         }
         values
     }

@@ -1,18 +1,37 @@
 //! icicle
 
+use crate::{
+    arithmetic::FftGroup,
+    plonk::{Calculation, CalculationInfo, ValueSource},
+    poly::{ExtendedLagrangeCoeff, Polynomial},
+};
 use ff::Field;
 use group::ff::PrimeField;
 use halo2curves::bn256::Fr as Bn256Fr;
-use crate::{arithmetic::FftGroup, plonk::{Calculation, CalculationInfo, ValueSource}, poly::{ExtendedLagrangeCoeff, Polynomial}};
-use std::{any::{Any, TypeId}, ptr};
 pub use halo2curves::CurveAffine;
-use icicle_runtime::{get_available_memory, memory::{DeviceSlice, DeviceVec, HostOrDeviceSlice, HostSlice}, set_default_device, set_device, stream::IcicleStream};
 use icicle_bn254::curve::{CurveCfg, G1Projective, ScalarField};
 use icicle_core::{
-    curve::Affine, msm, ntt::{ntt_inplace, NTTConfig, NTTDir}, traits::MontgomeryConvertible, vec_ops::{add_scalars, inv_scalars, mul_scalars, scalar_add, scalar_mul, scalar_sub, sub_scalars, VecOpsConfig}
+    curve::Affine,
+    msm,
+    ntt::{ntt_inplace, NTTConfig, NTTDir},
+    traits::MontgomeryConvertible,
+    vec_ops::{
+        add_scalars, inv_scalars, mul_scalars, scalar_add, scalar_mul, scalar_sub, sub_scalars,
+        VecOpsConfig,
+    },
+};
+use icicle_runtime::{
+    get_available_memory,
+    memory::{DeviceSlice, DeviceVec, HostOrDeviceSlice, HostSlice},
+    set_default_device, set_device,
+    stream::IcicleStream,
 };
 use maybe_rayon::iter::IntoParallelRefIterator;
 use maybe_rayon::iter::ParallelIterator;
+use std::{
+    any::{Any, TypeId},
+    ptr,
+};
 use std::{env, mem};
 
 /// load cpu or cuda backend
@@ -40,7 +59,11 @@ pub fn try_load_and_set_backend_device(device_type: &str) {
 /// should use cpu for fft
 pub fn should_use_cpu_fft(size: usize) -> bool {
     size <= (1
-        << u8::from_str_radix(&env::var("ICICLE_SMALL_K_FFT").unwrap_or("2".to_string()), 10).unwrap())
+        << u8::from_str_radix(
+            &env::var("ICICLE_SMALL_K_FFT").unwrap_or("2".to_string()),
+            10,
+        )
+        .unwrap())
 }
 
 /// is icicle support the field
@@ -87,14 +110,26 @@ pub fn create_calculation_data<C: CurveAffine>(
     constants: &[C::ScalarExt],
     rotations: &[i32],
     num_intermediates: usize,
-) -> (Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>, Vec<ScalarField>, Vec<i32>, u32, u32, Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>) 
-{
+) -> (
+    Vec<u32>,
+    Vec<u32>,
+    Vec<u32>,
+    Vec<u32>,
+    Vec<ScalarField>,
+    Vec<i32>,
+    u32,
+    u32,
+    Vec<u32>,
+    Vec<u32>,
+    Vec<u32>,
+    Vec<u32>,
+) {
     let size = calculations.len();
     let mut icicle_calculations = Vec::with_capacity(size);
     let mut targets = Vec::with_capacity(size);
     let mut value_types = Vec::with_capacity(size * 2);
     let mut value_indices = Vec::with_capacity(size * 4);
-    
+
     let mut horner_value_types: Vec<u32> = Vec::new();
     let mut horner_value_indices: Vec<u32> = Vec::new();
     let mut horner_offsets: Vec<u32> = vec![0; size];
@@ -115,9 +150,7 @@ pub fn create_calculation_data<C: CurveAffine>(
         targets.push(info.target as u32);
 
         let (first, second) = match &info.calculation {
-            Calculation::Add(a, b)
-            | Calculation::Sub(a, b)
-            | Calculation::Mul(a, b) => (a, b),
+            Calculation::Add(a, b) | Calculation::Sub(a, b) | Calculation::Mul(a, b) => (a, b),
             Calculation::Square(a)
             | Calculation::Double(a)
             | Calculation::Negate(a)
@@ -129,7 +162,7 @@ pub fn create_calculation_data<C: CurveAffine>(
                     process_value_source(b, &mut horner_value_types, &mut horner_value_indices);
                 }
                 (a, c)
-            },
+            }
         };
 
         process_value_source(first, &mut value_types, &mut value_indices);
@@ -139,13 +172,28 @@ pub fn create_calculation_data<C: CurveAffine>(
     let icicle_rotations: Vec<i32> = rotations.iter().map(|&x| x).collect();
     let icicle_constants = icicle_scalars_from_c_scalars::<C::Scalar>(constants);
 
-    (icicle_calculations, targets, value_types, value_indices, icicle_constants, icicle_rotations, size as u32, num_intermediates as u32, horner_value_types, horner_value_indices, horner_offsets, horner_sizes)
+    (
+        icicle_calculations,
+        targets,
+        value_types,
+        value_indices,
+        icicle_constants,
+        icicle_rotations,
+        size as u32,
+        num_intermediates as u32,
+        horner_value_types,
+        horner_value_indices,
+        horner_offsets,
+        horner_sizes,
+    )
 }
 
 /// unsafe flatten
-pub fn unsafe_flatten<C: CurveAffine>(poly_vec: &[Polynomial<C::Scalar, ExtendedLagrangeCoeff>]) -> Vec<C::ScalarExt> {
+pub fn unsafe_flatten<C: CurveAffine>(
+    poly_vec: &[Polynomial<C::Scalar, ExtendedLagrangeCoeff>],
+) -> Vec<C::ScalarExt> {
     let total_size: usize = poly_vec.iter().map(|poly| poly.num_coeffs()).sum();
-    
+
     let mut result: Vec<C::ScalarExt> = Vec::with_capacity(total_size);
 
     unsafe {
@@ -155,12 +203,12 @@ pub fn unsafe_flatten<C: CurveAffine>(poly_vec: &[Polynomial<C::Scalar, Extended
         for poly in poly_vec {
             let poly_len = poly.num_coeffs();
             let poly_ptr = poly.as_ptr();
-            
+
             // Perform direct memory copy
             ptr::copy_nonoverlapping(poly_ptr, result_ptr.add(offset), poly_len);
             offset += poly_len;
         }
-        
+
         // Manually set the length of result
         result.set_len(total_size);
     }
@@ -177,18 +225,35 @@ pub fn create_gate_data<C: CurveAffine>(
     gamma: C::ScalarExt,
     theta: C::ScalarExt,
     y: C::ScalarExt,
-) -> (DeviceVec<ScalarField>, DeviceVec<ScalarField>, Vec<ScalarField>, Vec<ScalarField>, Vec<ScalarField>, Vec<ScalarField>, Vec<ScalarField>)
-{
-    let icicle_instance = device_vec_from_poly_vec::<C, ExtendedLagrangeCoeff>(instance, &IcicleStream::default());
-    let icicle_advice = device_vec_from_poly_vec::<C, ExtendedLagrangeCoeff>(advice, &IcicleStream::default());
+) -> (
+    DeviceVec<ScalarField>,
+    DeviceVec<ScalarField>,
+    Vec<ScalarField>,
+    Vec<ScalarField>,
+    Vec<ScalarField>,
+    Vec<ScalarField>,
+    Vec<ScalarField>,
+) {
+    let icicle_instance =
+        device_vec_from_poly_vec::<C, ExtendedLagrangeCoeff>(instance, &IcicleStream::default());
+    let icicle_advice =
+        device_vec_from_poly_vec::<C, ExtendedLagrangeCoeff>(advice, &IcicleStream::default());
 
     let icicle_challenges = icicle_scalars_from_c_scalars::<C::Scalar>(challenges);
     let icicle_beta = icicle_scalars_from_c_scalars::<C::Scalar>(&[beta]);
     let icicle_gamma = icicle_scalars_from_c_scalars::<C::Scalar>(&[gamma]);
-    let icicle_theta = icicle_scalars_from_c_scalars::<C::Scalar>(&[theta]); 
+    let icicle_theta = icicle_scalars_from_c_scalars::<C::Scalar>(&[theta]);
     let icicle_y = icicle_scalars_from_c_scalars::<C::Scalar>(&[y]);
 
-    (icicle_advice, icicle_instance, icicle_challenges, icicle_beta, icicle_gamma, icicle_theta, icicle_y)
+    (
+        icicle_advice,
+        icicle_instance,
+        icicle_challenges,
+        icicle_beta,
+        icicle_gamma,
+        icicle_theta,
+        icicle_y,
+    )
 }
 
 /// device vec from poly vec
@@ -208,12 +273,13 @@ pub fn device_vec_from_poly_vec<C: CurveAffine, B>(
         let values: &[C::Scalar] = poly.as_ref();
         let len = values.len();
 
-        let icicle_values: &[ScalarField] = unsafe {
-            std::slice::from_raw_parts(values.as_ptr() as *const ScalarField, len)
-        };
+        let icicle_values: &[ScalarField] =
+            unsafe { std::slice::from_raw_parts(values.as_ptr() as *const ScalarField, len) };
 
         let h_icicle_values = HostSlice::from_slice(icicle_values);
-        device_vec[offset..offset + len].copy_from_host_async(h_icicle_values, stream).unwrap();
+        device_vec[offset..offset + len]
+            .copy_from_host_async(h_icicle_values, stream)
+            .unwrap();
         offset += len;
     }
 
@@ -222,15 +288,18 @@ pub fn device_vec_from_poly_vec<C: CurveAffine, B>(
     device_vec
 }
 
-
 /// device vec from c scalars
-pub fn device_vec_from_c_scalars<G: Field>(coeffs: &[G], stream: &IcicleStream) -> DeviceVec<ScalarField> {
+pub fn device_vec_from_c_scalars<G: Field>(
+    coeffs: &[G],
+    stream: &IcicleStream,
+) -> DeviceVec<ScalarField> {
     let icicle_scalars = unsafe { &*(coeffs as *const _ as *const [ScalarField]) };
 
     // Create a HostSlice from the mutable slice
     let icicle_host_slice = HostSlice::from_slice(icicle_scalars);
 
-    let mut icicle_scalars = DeviceVec::<ScalarField>::device_malloc_async(coeffs.len(), stream).unwrap();
+    let mut icicle_scalars =
+        DeviceVec::<ScalarField>::device_malloc_async(coeffs.len(), stream).unwrap();
     icicle_scalars
         .copy_from_host_async(icicle_host_slice, stream)
         .unwrap();
@@ -241,11 +310,16 @@ pub fn device_vec_from_c_scalars<G: Field>(coeffs: &[G], stream: &IcicleStream) 
     icicle_scalars
 }
 
-/// c scalars from device vec 
-pub fn c_scalars_from_device_vec<G: PrimeField>(device_vec: &mut DeviceVec<ScalarField>, stream: &IcicleStream) -> Vec<G> {
+/// c scalars from device vec
+pub fn c_scalars_from_device_vec<G: PrimeField>(
+    device_vec: &mut DeviceVec<ScalarField>,
+    stream: &IcicleStream,
+) -> Vec<G> {
     let len = device_vec.len();
     let mut host_vec = Vec::with_capacity(len);
-    unsafe { host_vec.set_len(len); }
+    unsafe {
+        host_vec.set_len(len);
+    }
     let host_slice = HostSlice::from_mut_slice(&mut host_vec[..]);
     // Convert from Icicle's representation back to Montgomery representation
     ScalarField::to_mont(&mut device_vec[..], stream);
@@ -257,7 +331,7 @@ pub fn c_scalars_from_device_vec<G: PrimeField>(device_vec: &mut DeviceVec<Scala
 }
 
 /// icicle invert
-pub fn icicle_invert<G: PrimeField>(coeffs: &[G], stream: &IcicleStream) -> Vec<G> {    
+pub fn icicle_invert<G: PrimeField>(coeffs: &[G], stream: &IcicleStream) -> Vec<G> {
     let mut d_result = device_vec_from_c_scalars(coeffs, stream);
     inplace_invert(&mut d_result, stream);
     c_scalars_from_device_vec(&mut d_result, stream)
@@ -265,10 +339,13 @@ pub fn icicle_invert<G: PrimeField>(coeffs: &[G], stream: &IcicleStream) -> Vec<
 
 /// icicle scalars from c scalars
 pub fn icicle_scalars_from_c_scalars<G: PrimeField>(coeffs: &[G]) -> Vec<ScalarField> {
-    coeffs.par_iter().map(|coef| {
-        let repr: [u32; 8] = unsafe { mem::transmute_copy(&coef.to_repr()) };
-        ScalarField::from(repr)
-    }).collect()
+    coeffs
+        .par_iter()
+        .map(|coef| {
+            let repr: [u32; 8] = unsafe { mem::transmute_copy(&coef.to_repr()) };
+            ScalarField::from(repr)
+        })
+        .collect()
 }
 
 /// icicle scalar from c scalar
@@ -279,13 +356,16 @@ pub fn icicle_scalar_from_c_scalar<G: PrimeField>(coef: &G) -> ScalarField {
 
 /// icicle points from c
 pub fn icicle_points_from_c<C: CurveAffine>(bases: &[C]) -> Vec<Affine<CurveCfg>> {
-    bases.par_iter().map(|p| {
-        let coordinates = p.coordinates().unwrap();
-        let x_repr: [u32; 8] = unsafe { mem::transmute_copy(&coordinates.x().to_repr()) };
-        let y_repr: [u32; 8] = unsafe { mem::transmute_copy(&coordinates.y().to_repr()) };
+    bases
+        .par_iter()
+        .map(|p| {
+            let coordinates = p.coordinates().unwrap();
+            let x_repr: [u32; 8] = unsafe { mem::transmute_copy(&coordinates.x().to_repr()) };
+            let y_repr: [u32; 8] = unsafe { mem::transmute_copy(&coordinates.y().to_repr()) };
 
-        Affine::<CurveCfg>::from_limbs(x_repr, y_repr)
-    }).collect()
+            Affine::<CurveCfg>::from_limbs(x_repr, y_repr)
+        })
+        .collect()
 }
 
 fn c_from_icicle_point<C: CurveAffine>(point: &G1Projective) -> C::Curve {
@@ -304,17 +384,21 @@ fn c_from_icicle_point<C: CurveAffine>(point: &G1Projective) -> C::Curve {
 }
 
 /// multiexp on device
-pub fn multiexp_on_device<C: CurveAffine>(coeffs: &[C::Scalar], bases: &DeviceSlice<Affine<CurveCfg>>, stream: &IcicleStream) -> C::Curve {
+pub fn multiexp_on_device<C: CurveAffine>(
+    coeffs: &[C::Scalar],
+    bases: &DeviceSlice<Affine<CurveCfg>>,
+    stream: &IcicleStream,
+) -> C::Curve {
     let coeffs = device_vec_from_c_scalars::<C::ScalarExt>(coeffs, stream);
 
     let mut msm_results = DeviceVec::<G1Projective>::device_malloc_async(1, stream).unwrap();
     let mut cfg = msm::MSMConfig::default();
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
-    
+
     // Log auto-selected MSM configuration
     // Note: c=0 means auto-select; actual value calculated in CUDA backend
-    // log::info!("ICICLE MSM Config: size={}, c={} (0=auto), precompute_factor={}, batch_size={}", 
+    // log::info!("ICICLE MSM Config: size={}, c={} (0=auto), precompute_factor={}, batch_size={}",
     //            coeffs.len(), cfg.c, cfg.precompute_factor, cfg.batch_size);
 
     msm::msm(&coeffs, bases, &cfg, &mut msm_results[..]).unwrap();
@@ -329,65 +413,66 @@ pub fn multiexp_on_device<C: CurveAffine>(coeffs: &[C::Scalar], bases: &DeviceSl
 
 /// fft on device
 pub fn fft_on_device<Scalar: ff::PrimeField, G: FftGroup<Scalar> + ff::PrimeField>(
-    scalars: &mut [G], 
+    scalars: &mut [G],
     inverse: bool,
     stream: &IcicleStream,
 ) {
-    let dir = if inverse { NTTDir::kInverse } else { NTTDir::kForward };
+    let dir = if inverse {
+        NTTDir::kInverse
+    } else {
+        NTTDir::kForward
+    };
     let mut cfg = NTTConfig::<ScalarField>::default();
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
-    
+
     // Targeted optimization for RTX 6000: Enable fast_twiddles for extended domain FFTs
     // Based on log analysis: 8M extended domain FFTs take 2.4s (28% of total time)
     let size = scalars.len();
-    if size >= (1 << 23) {  // 8,388,608+ elements (extended domain only)
+    if size >= (1 << 23) {
+        // 8,388,608+ elements (extended domain only)
         cfg.ext.set_bool("fast_twiddles", true);
-        // log::info!("ICICLE NTT Config: size={}, direction={:?}, batch_size={}, ordering={:?}, async={}, fast_twiddles=TRUE ⚡", 
+        // log::info!("ICICLE NTT Config: size={}, direction={:?}, batch_size={}, ordering={:?}, async={}, fast_twiddles=TRUE ⚡",
         //            size, dir, cfg.batch_size, cfg.ordering, cfg.is_async);
     }
     //  else {
-    //     log::info!("ICICLE NTT Config: size={}, direction={:?}, batch_size={}, ordering={:?}, async={}", 
+    //     log::info!("ICICLE NTT Config: size={}, direction={:?}, batch_size={}, ordering={:?}, async={}",
     //                size, dir, cfg.batch_size, cfg.ordering, cfg.is_async);
     // }
 
     let mut icicle_scalars = device_vec_from_c_scalars(scalars, stream);
 
-    ntt_inplace::<ScalarField, ScalarField>(
-        &mut icicle_scalars,
-        dir,
-        &cfg,
-    ).unwrap();
+    ntt_inplace::<ScalarField, ScalarField>(&mut icicle_scalars, dir, &cfg).unwrap();
 
     let c_scalars = &c_scalars_from_device_vec::<G>(&mut icicle_scalars, stream)[..];
     scalars.copy_from_slice(c_scalars);
-
 }
 
 /// fft on device
 pub fn fft_on_device_vec<Scalar: ff::PrimeField, G: FftGroup<Scalar> + ff::PrimeField>(
-    scalars: &mut [G], 
+    scalars: &mut [G],
     inverse: bool,
     stream: &IcicleStream,
 ) -> DeviceVec<ScalarField> {
-    let dir = if inverse { NTTDir::kInverse } else { NTTDir::kForward };
+    let dir = if inverse {
+        NTTDir::kInverse
+    } else {
+        NTTDir::kForward
+    };
     let mut cfg = NTTConfig::<ScalarField>::default();
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
-    
+
     // Targeted optimization: Enable fast_twiddles for extended domain FFTs only
     let size = scalars.len();
-    if size >= (1 << 23) {  // 8,388,608+ elements (extended domain)
+    if size >= (1 << 23) {
+        // 8,388,608+ elements (extended domain)
         cfg.ext.set_bool("fast_twiddles", true);
     }
 
     let mut icicle_scalars = device_vec_from_c_scalars(scalars, stream);
 
-    ntt_inplace::<ScalarField, ScalarField>(
-        &mut icicle_scalars,
-        dir,
-        &cfg,
-    ).unwrap();
+    ntt_inplace::<ScalarField, ScalarField>(&mut icicle_scalars, dir, &cfg).unwrap();
 
     icicle_scalars
 }
@@ -418,7 +503,11 @@ pub fn inplace_invert(device_vec: &mut DeviceSlice<ScalarField>, stream: &Icicle
 }
 
 /// inplace mul
-pub fn inplace_mul(device_vec: &mut DeviceSlice<ScalarField>, other: &DeviceSlice<ScalarField>, stream: &IcicleStream) {
+pub fn inplace_mul(
+    device_vec: &mut DeviceSlice<ScalarField>,
+    other: &DeviceSlice<ScalarField>,
+    stream: &IcicleStream,
+) {
     let mut cfg = VecOpsConfig::default();
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
@@ -432,7 +521,11 @@ pub fn inplace_mul(device_vec: &mut DeviceSlice<ScalarField>, other: &DeviceSlic
 }
 
 /// inplace add
-pub fn inplace_add(device_vec: &mut DeviceSlice<ScalarField>, other: &DeviceSlice<ScalarField>, stream: &IcicleStream) {
+pub fn inplace_add(
+    device_vec: &mut DeviceSlice<ScalarField>,
+    other: &DeviceSlice<ScalarField>,
+    stream: &IcicleStream,
+) {
     let mut cfg = VecOpsConfig::default();
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
@@ -446,7 +539,11 @@ pub fn inplace_add(device_vec: &mut DeviceSlice<ScalarField>, other: &DeviceSlic
 }
 
 /// inplace sub
-pub fn inplace_sub(device_vec: &mut DeviceSlice<ScalarField>, other: &DeviceSlice<ScalarField>, stream: &IcicleStream) {
+pub fn inplace_sub(
+    device_vec: &mut DeviceSlice<ScalarField>,
+    other: &DeviceSlice<ScalarField>,
+    stream: &IcicleStream,
+) {
     let mut cfg = VecOpsConfig::default();
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
@@ -460,7 +557,11 @@ pub fn inplace_sub(device_vec: &mut DeviceSlice<ScalarField>, other: &DeviceSlic
 }
 
 /// inplace scalar add
-pub fn inplace_scalar_add(device_vec: &mut DeviceSlice<ScalarField>, scalar: &DeviceSlice<ScalarField>, stream: &IcicleStream) {
+pub fn inplace_scalar_add(
+    device_vec: &mut DeviceSlice<ScalarField>,
+    scalar: &DeviceSlice<ScalarField>,
+    stream: &IcicleStream,
+) {
     let mut cfg = VecOpsConfig::default();
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
@@ -474,7 +575,11 @@ pub fn inplace_scalar_add(device_vec: &mut DeviceSlice<ScalarField>, scalar: &De
 }
 
 /// inplace scalar mul
-pub fn inplace_scalar_mul(device_vec: &mut DeviceSlice<ScalarField>, scalar: &DeviceSlice<ScalarField>, stream: &IcicleStream) {
+pub fn inplace_scalar_mul(
+    device_vec: &mut DeviceSlice<ScalarField>,
+    scalar: &DeviceSlice<ScalarField>,
+    stream: &IcicleStream,
+) {
     let mut cfg = VecOpsConfig::default();
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
@@ -488,7 +593,11 @@ pub fn inplace_scalar_mul(device_vec: &mut DeviceSlice<ScalarField>, scalar: &De
 }
 
 /// inplace scalar sub
-pub fn inplace_scalar_sub(device_vec: &mut DeviceSlice<ScalarField>, scalar: &DeviceSlice<ScalarField>, stream: &IcicleStream) {
+pub fn inplace_scalar_sub(
+    device_vec: &mut DeviceSlice<ScalarField>,
+    scalar: &DeviceSlice<ScalarField>,
+    stream: &IcicleStream,
+) {
     let mut cfg = VecOpsConfig::default();
     cfg.stream_handle = stream.into();
     cfg.is_async = true;
@@ -532,7 +641,7 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
     stream: &IcicleStream,
 ) -> Result<(), String> {
     use icicle_runtime::memory::HostSlice;
-    
+
     // Upload scalar challenges
     let d_beta = device_vec_from_c_scalars(&[*beta], stream);
     let d_gamma = device_vec_from_c_scalars(&[*gamma], stream);
@@ -540,7 +649,7 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
     let d_delta_start = device_vec_from_c_scalars(&[*delta_start], stream);
     let d_delta_const = device_vec_from_c_scalars(&[*delta_const], stream);
     let d_extended_omega = device_vec_from_c_scalars(&[*extended_omega], stream);
-    
+
     // Upload column metadata
     let d_column_types = {
         let mut d = DeviceVec::device_malloc(column_types.len()).unwrap();
@@ -548,40 +657,40 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
         d.copy_from_host(h_slice).unwrap();
         d
     };
-    
+
     let d_column_indices = {
         let mut d = DeviceVec::device_malloc(column_indices.len()).unwrap();
         let h_slice = HostSlice::from_slice(column_indices);
         d.copy_from_host(h_slice).unwrap();
         d
     };
-    
+
     // Create array of device pointers for permutation products
     let perm_prod_ptrs: Vec<*const std::ffi::c_void> = permutation_products
         .iter()
         .map(|v| unsafe { v.as_ptr() as *const std::ffi::c_void })
         .collect();
-    
+
     let d_perm_prod_ptrs = {
         let mut d = DeviceVec::device_malloc(perm_prod_ptrs.len()).unwrap();
         let h_slice = HostSlice::from_slice(&perm_prod_ptrs);
         d.copy_from_host(h_slice).unwrap();
         d
     };
-    
+
     // Create array of device pointers for perm cosets
     let perm_coset_ptrs: Vec<*const std::ffi::c_void> = perm_cosets
         .iter()
         .map(|v| unsafe { v.as_ptr() as *const std::ffi::c_void })
         .collect();
-    
+
     let d_perm_coset_ptrs = {
         let mut d = DeviceVec::device_malloc(perm_coset_ptrs.len()).unwrap();
         let h_slice = HostSlice::from_slice(&perm_coset_ptrs);
         d.copy_from_host(h_slice).unwrap();
         d
     };
-    
+
     let perm_data = unsafe {
         PermutationData::new(
             d_perm_prod_ptrs.as_ptr() as *const *const ScalarField,
@@ -603,7 +712,7 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
             values.len() as u32,
             permutation_products.len() as u32,
             chunk_len as u32,
-            perm_cosets.len() as u32,  // Total number of perm cosets
+            perm_cosets.len() as u32, // Total number of perm cosets
             num_fixed as u32,
             num_advice as u32,
             num_instance as u32,
@@ -612,15 +721,12 @@ pub fn evaluate_permutation_constraints_gpu<C: CurveAffine>(
             blinding_factors,
         )
     };
-    
+
     let mut config = PermutationConfig::default();
     config.stream_handle = stream.into();
     config.is_data_on_device = true;
-    config.is_async = false;  // Force synchronous execution to ensure kernel completes before returning
-    
-    icicle_core::permutation_ops::permutation_evaluation(
-        &perm_data,
-        &config,
-        values,
-    ).map_err(|e| format!("Permutation evaluation failed: {:?}", e))
+    config.is_async = false; // Force synchronous execution to ensure kernel completes before returning
+
+    icicle_core::permutation_ops::permutation_evaluation(&perm_data, &config, values)
+        .map_err(|e| format!("Permutation evaluation failed: {:?}", e))
 }

@@ -15,13 +15,13 @@ use std::env;
 use std::time::Instant;
 
 use halo2_proofs::{
+    icicle::try_load_and_set_backend_device,
     poly::kzg::{
         commitment::{KZGCommitmentScheme, ParamsKZG},
         multiopen::ProverGWC,
         strategy::SingleStrategy,
     },
     transcript::{TranscriptReadBuffer, TranscriptWriterBuffer},
-    icicle::try_load_and_set_backend_device,
 };
 
 use std::marker::PhantomData;
@@ -82,23 +82,19 @@ impl<F: PrimeField> Circuit<F> for TestCircuit<F> {
         }
     }
 
-    fn synthesize(
-        &self,
-        config: TestConfig,
-        mut layouter: impl Layouter<F>,
-    ) -> Result<(), Error> {
+    fn synthesize(&self, config: TestConfig, mut layouter: impl Layouter<F>) -> Result<(), Error> {
         let n = (1 << self.k) - 100;
-        
+
         layouter.assign_region(
             || "test region",
             |mut region| {
                 for i in 0..n {
                     config.selector.enable(&mut region, i)?;
-                    
+
                     let a = F::from(i as u64);
                     let b = F::from((i + 1) as u64);
                     let c = a + b;
-                    
+
                     region.assign_advice(|| "a", config.advice[0], i, || Value::known(a))?;
                     region.assign_advice(|| "b", config.advice[1], i, || Value::known(b))?;
                     region.assign_advice(|| "c", config.advice[2], i, || Value::known(c))?;
@@ -121,7 +117,7 @@ fn main() {
     // Setup environment
     env::set_var("ICICLE_SMALL_K_FFT", "0");
     env::set_var("RUST_LOG", "halo2_proofs=info");
-    
+
     // Initialize GPU
     println!("Initializing CUDA backend...");
     match try_load_and_set_backend_device("CUDA") {
@@ -179,7 +175,7 @@ fn main() {
     println!("================================================================");
     println!("WARM-UP (GPU initialization)");
     println!("================================================================\n");
-    
+
     for i in 1..=3 {
         let start = Instant::now();
         let mut transcript = Blake2bWrite::<Vec<u8>, G1Affine, Challenge255<_>>::init(vec![]);
@@ -190,17 +186,18 @@ fn main() {
             &[&[&instances]],
             OsRng,
             &mut transcript,
-        ).expect("proof generation failed");
+        )
+        .expect("proof generation failed");
         println!("  Warm-up iteration {}: {:?}", i, start.elapsed());
     }
-    
+
     println!();
 
     // Benchmark runs
     println!("================================================================");
     println!("BENCHMARK (10 iterations)");
     println!("================================================================\n");
-    
+
     let mut times = Vec::new();
     for i in 1..=10 {
         let start = Instant::now();
@@ -212,8 +209,9 @@ fn main() {
             &[&[&instances]],
             OsRng,
             &mut transcript,
-        ).expect("proof generation failed");
-        
+        )
+        .expect("proof generation failed");
+
         let elapsed = start.elapsed();
         times.push(elapsed.as_millis());
         println!("  Iteration {:2}: {:4}ms", i, elapsed.as_millis());
@@ -224,45 +222,50 @@ fn main() {
     println!("================================================================");
     println!("RESULTS");
     println!("================================================================\n");
-    
+
     let avg = times.iter().sum::<u128>() / times.len() as u128;
     let min = *times.iter().min().unwrap();
     let max = *times.iter().max().unwrap();
     let stddev = {
-        let variance = times.iter()
+        let variance = times
+            .iter()
             .map(|t| {
                 let diff = (*t as f64) - (avg as f64);
                 diff * diff
             })
-            .sum::<f64>() / times.len() as f64;
+            .sum::<f64>()
+            / times.len() as f64;
         variance.sqrt()
     };
-    
+
     println!("Statistics:");
     println!("  Average:  {}ms", avg);
     println!("  Minimum:  {}ms", min);
     println!("  Maximum:  {}ms", max);
     println!("  Std Dev:  {:.2}ms", stddev);
     println!();
-    
+
     let throughput = 1000.0 / (avg as f64);
     println!("Throughput: {:.2} proofs/second", throughput);
     println!();
-    
+
     // Performance analysis
     println!("================================================================");
     println!("PERFORMANCE ANALYSIS");
     println!("================================================================\n");
-    
+
     println!("Expected Performance Targets:");
     println!("  Excellent:  < 350ms");
     println!("  Good:       350-450ms");
     println!("  Moderate:   450-600ms");
     println!("  Needs work: > 600ms");
     println!();
-    
+
     if avg < 350 {
-        println!("✓✓✓ EXCELLENT! {}ms - Optimizations working perfectly!", avg);
+        println!(
+            "✓✓✓ EXCELLENT! {}ms - Optimizations working perfectly!",
+            avg
+        );
     } else if avg < 450 {
         println!("✓✓ GOOD! {}ms - Strong performance for k=21", avg);
     } else if avg < 600 {
@@ -270,7 +273,7 @@ fn main() {
     } else {
         println!("⚠ SLOW: {}ms - Check GPU utilization and config", avg);
     }
-    
+
     println!();
     println!("Comparison:");
     println!("  RTX 3080 (stock):       ~1500-2000ms (often OOM)");
@@ -278,29 +281,32 @@ fn main() {
     println!("  RTX 6000 (target):      ~300-400ms");
     println!("  Your result:            ~{}ms", avg);
     println!();
-    
+
     let speedup_vs_stock = 650.0 / (avg as f64);
     let speedup_vs_3080 = 1750.0 / (avg as f64);
-    
+
     println!("Performance vs Baseline:");
     println!("  vs RTX 6000 (stock): {:.2}x faster", speedup_vs_stock);
     println!("  vs RTX 3080:         {:.2}x faster", speedup_vs_3080);
     println!();
-    
+
     // Memory check
     if let Ok((total, free)) = get_available_memory() {
         println!("Final GPU Memory:");
-        println!("  Free: {} GB / {} GB", free / 1024 / 1024 / 1024, total / 1024 / 1024 / 1024);
-        
+        println!(
+            "  Free: {} GB / {} GB",
+            free / 1024 / 1024 / 1024,
+            total / 1024 / 1024 / 1024
+        );
+
         let used_pct = ((total - free) as f64 / total as f64) * 100.0;
         if used_pct < 50.0 {
             println!("  ✓ Plenty of headroom for larger circuits!");
         }
     }
-    
+
     println!();
     println!("================================================================");
     println!("Test Complete!");
     println!("================================================================");
 }
-
