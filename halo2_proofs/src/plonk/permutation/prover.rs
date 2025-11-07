@@ -110,6 +110,7 @@ impl Argument {
             let gamma_device = crate::icicle::icicle_scalar_from_c_scalar(&*gamma);
 
             if use_gpu_denominator {
+                log::info!("    ---permutation::commit: using GPU for denominator");
                 let mut d_modified = crate::icicle::device_vec_from_c_scalars(&modified_values, &stream);
 
                 for (&column, permuted_column_values) in columns.iter().zip(permutations.iter()) {
@@ -134,8 +135,10 @@ impl Argument {
                         &stream,
                     );
                 }
+                let start = Instant::now();
 
                 modified_values = crate::icicle::c_scalars_from_device_vec(&mut d_modified, &stream);
+                log::info!("        ++++permutation::commit: device vec to c scalars took {:?}", start.elapsed());
             } else {
                 // Iterate over each column of the permutation on CPU
                 for (&column, permuted_column_values) in columns.iter().zip(permutations.iter()) {
