@@ -23,7 +23,6 @@ use icicle_runtime::{
 };
 use maybe_rayon::iter::IntoParallelRefIterator;
 use maybe_rayon::iter::ParallelIterator;
-use maybe_rayon::join;
 use std::sync::{Arc, Mutex};
 
 use super::{shuffle, ConstraintSystem, Expression};
@@ -205,6 +204,120 @@ pub struct GraphEvaluator<C: CurveAffine> {
     /// Number of intermediates
     pub num_intermediates: usize,
     gpu_cache: Arc<Mutex<Option<Arc<GpuCalculationData>>>>,
+}
+
+struct LookupResourcePool {
+    resources: Mutex<Vec<LookupResources>>,
+    domain_size: usize,
+    value_size: usize,
+}
+
+impl LookupResourcePool {
+    fn new(initial: usize, domain_size: usize, value_size: usize) -> Self {
+        let mut resources = Vec::with_capacity(initial);
+        for _ in 0..initial {
+            resources.push(LookupResources::new(domain_size, value_size));
+        }
+        Self {
+            resources: Mutex::new(resources),
+            domain_size,
+            value_size,
+        }
+    }
+
+    fn take(&self) -> LookupResourceGuard<'_> {
+        let mut guard = self.resources.lock().unwrap();
+        let resource = guard.pop().unwrap_or_else(|| LookupResources::new(self.domain_size, self.value_size));
+        drop(guard);
+        LookupResourceGuard {
+            pool: self,
+            resource: Some(resource),
+        }
+    }
+
+    fn push(&self, resource: LookupResources) {
+        let mut guard = self.resources.lock().unwrap();
+        guard.push(resource);
+    }
+}
+
+struct LookupResources {
+    stream: IcicleStream,
+    primary: DeviceVec<ScalarField>,
+    secondary: DeviceVec<ScalarField>,
+    scratch: DeviceVec<ScalarField>,
+}
+
+impl LookupResources {
+    fn new(domain_size: usize, value_size: usize) -> Self {
+        let stream = IcicleStream::create().unwrap();
+        let primary = DeviceVec::device_malloc_async(domain_size, &stream).unwrap();
+        let secondary = DeviceVec::device_malloc_async(value_size, &stream).unwrap();
+        let scratch = DeviceVec::device_malloc_async(value_size, &stream).unwrap();
+        Self {
+            stream,
+            primary,
+            secondary,
+            scratch,
+        }
+    }
+
+    fn ensure(&mut self, domain_size: usize, value_size: usize) {
+        if self.primary.len() != domain_size {
+            self.primary = DeviceVec::device_malloc_async(domain_size, &self.stream).unwrap();
+        }
+        if self.secondary.len() != value_size {
+            self.secondary = DeviceVec::device_malloc_async(value_size, &self.stream).unwrap();
+        }
+        if self.scratch.len() != value_size {
+            self.scratch = DeviceVec::device_malloc_async(value_size, &self.stream).unwrap();
+        }
+    }
+}
+
+impl Drop for LookupResources {
+    fn drop(&mut self) {
+        let _ = self.stream.synchronize();
+        self.stream.destroy().unwrap();
+    }
+}
+
+struct LookupResourceGuard<'a> {
+    pool: &'a LookupResourcePool,
+    resource: Option<LookupResources>,
+}
+
+impl<'a> LookupResourceGuard<'a> {
+    fn prepare(&mut self, domain_size: usize, value_size: usize) {
+        if let Some(res) = self.resource.as_mut() {
+            res.ensure(domain_size, value_size);
+        }
+    }
+
+    fn borrow(
+        &mut self,
+    ) -> (
+        &mut IcicleStream,
+        &mut DeviceVec<ScalarField>,
+        &mut DeviceVec<ScalarField>,
+        &mut DeviceVec<ScalarField>,
+    ) {
+        let res = self.resource.as_mut().expect("resource available");
+        (
+            &mut res.stream,
+            &mut res.primary,
+            &mut res.secondary,
+            &mut res.scratch,
+        )
+    }
+}
+
+impl<'a> Drop for LookupResourceGuard<'a> {
+    fn drop(&mut self) {
+        if let Some(res) = self.resource.take() {
+            self.pool.push(res);
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -465,7 +578,7 @@ impl<C: CurveAffine> Evaluator<C> {
             .zip(permutations.iter())
         {
             let start = std::time::Instant::now();
-            let (instance, advice) = join(
+            let (instance, advice) = ParallelIterator::join(
                 || {
                     // Each polynomial gets its own stream for true GPU parallelism
                     let instance: Vec<Polynomial<C::Scalar, ExtendedLagrangeCoeff>> = instance
@@ -745,11 +858,15 @@ impl<C: CurveAffine> Evaluator<C> {
                 let y_vec = [y];
                 let icicle_y = device_vec_from_c_scalars(&y_vec, &IcicleStream::default());
                 let mut icicle_previous_value = device_vec_from_c_scalars(&values, &IcicleStream::default());
-
-                let inputs_inv_sum_vec = vec![ScalarField::zero(); values.len()];
-                let h_inputs_inv_sum = HostSlice::from_slice(&inputs_inv_sum_vec);
-
-                for (n, lookup) in lookups.iter().enumerate() {
+ 
+                 let inputs_inv_sum_vec = vec![ScalarField::zero(); values.len()];
+                 let h_inputs_inv_sum = HostSlice::from_slice(&inputs_inv_sum_vec);
+                let inputs_prods_vec = vec![ScalarField::one(); values.len()];
+                let h_inputs_prods = HostSlice::from_slice(&inputs_prods_vec);
+ 
+                 let lookup_resource_pool = LookupResourcePool::new(2, domain.extended_len(), values.len());
+ 
+                 for (n, lookup) in lookups.iter().enumerate() {
                     let lookup_start = std::time::Instant::now();
 
                     let coset_start = std::time::Instant::now();
@@ -759,199 +876,132 @@ impl<C: CurveAffine> Evaluator<C> {
                         coset_start.elapsed()
                     );
 
-                    let (inputs_inv_sums, (inputs_prods, table_values)) = join(
-                            || {
-                                let inv_sum_start = std::time::Instant::now();
-                                let mut stream: IcicleStream = IcicleStream::create().unwrap();
+                    let mut inv_guard = lookup_resource_pool.take();
+                    inv_guard.prepare(domain.extended_len(), values.len());
+                    let (inv_stream, inv_result, inv_accum, _) = inv_guard.borrow();
 
-                                let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
+                    inv_accum.copy_from_host_async(h_inputs_inv_sum, inv_stream).unwrap();
 
-                                let gate_data = GateData::new(
-                                    unsafe { icicle_fixed.as_ptr() },
-                                    fixed.len() as u32,
-                                    fixed[0].len() as u32,
-                                    unsafe { icicle_advice.as_ptr() },
-                                    num_advice_rows as u32,
-                                    num_advice_cols as u32,
-                                    unsafe { icicle_instance.as_ptr() },
-                                    num_instance_rows as u32,
-                                    num_instance_cols as u32,
-                                    icicle_challenges.as_ptr(),
-                                    challenges.len() as u32,
-                                    icicle_beta.as_ptr(),
-                                    icicle_gamma.as_ptr(),
-                                    icicle_theta.as_ptr(),
-                                    unsafe { icicle_y.as_ptr() },
-                                );
-
-                                let (inputs_lookup_evaluator, _) = &self.lookups[n];
-
-                                let mut d_inputs_inv_sum =
-                                    DeviceVec::<ScalarField>::device_malloc_async(values.len(), &stream).unwrap();
-                                d_inputs_inv_sum.copy_from_host_async(h_inputs_inv_sum, &stream).unwrap();
-
-                                for input_lookup_evaluator in inputs_lookup_evaluator.iter() {
-                                    let gpu_data = input_lookup_evaluator.gpu_data();
-                                    let calculation_data = gpu_data.calculation_data(
-                                        std::ptr::null(),
-                                        true,
-                                        domain.extended_len() as u32,
-                                        rot_scale as u32,
-                                        isize as u32,
-                                    );
-                                    let horner_data = gpu_data.horner_data();
-
-                                    let mut cfg = GateOpsConfig::default();
-                                    cfg.is_async = true;
-                                    cfg.stream_handle = (&stream).into();
-                                    cfg.is_fixed_on_device = true;
-                                    cfg.is_advice_on_device = true;
-                                    cfg.is_instance_on_device = true;
-                                    cfg.is_previous_value_on_device = true;
-                                    cfg.is_result_on_device = true;
-
-                                    gate_evaluation(
-                                        &gate_data,
-                                        &calculation_data,
-                                        &horner_data,
-                                        &mut d_result[..],
-                                        &cfg,
-                                    )
-                                    .unwrap();
-
-                                    let cfg = VecOpsConfig::default();
-                                    inplace_invert(&mut d_result, &stream);
-
-                                    accumulate_scalars(&mut d_inputs_inv_sum, &d_result, &cfg).unwrap();
-                                }
-
-                                stream.synchronize().unwrap();
-                                stream.destroy().unwrap();
-
-                                log::info!(
-                                    "evaluate_h lookup[{n}] inputs inverse sums: {:?}",
-                                    inv_sum_start.elapsed()
-                                );
-
-                                d_inputs_inv_sum
-                            },
-                            || {
-                                let products_start = std::time::Instant::now();
-                                let mut stream = IcicleStream::create().unwrap();
-                                let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
-
-                                let gate_data = GateData::new(
-                                    unsafe { icicle_fixed.as_ptr() },
-                                    fixed.len() as u32,
-                                    fixed[0].len() as u32,
-                                    unsafe { icicle_advice.as_ptr() },
-                                    num_advice_rows as u32,
-                                    num_advice_cols as u32,
-                                    unsafe { icicle_instance.as_ptr() },
-                                    num_instance_rows as u32,
-                                    num_instance_cols as u32,
-                                    icicle_challenges.as_ptr(),
-                                    challenges.len() as u32,
-                                    icicle_beta.as_ptr(),
-                                    icicle_gamma.as_ptr(),
-                                    icicle_theta.as_ptr(),
-                                    unsafe { icicle_y.as_ptr() },
-                                );
-
-                                let (inputs_lookup_evaluator, table_lookup_evaluator) = &self.lookups[n];
-
-                                let inputs_prods_vec = vec![ScalarField::one(); values.len()];
-                                let h_inputs_prods = HostSlice::from_slice(&inputs_prods_vec);
-                                let mut d_inputs_prods =
-                                    DeviceVec::<ScalarField>::device_malloc_async(values.len(), &stream).unwrap();
-                                d_inputs_prods.copy_from_host_async(h_inputs_prods, &stream).unwrap();
-
-                                for input_lookup_evaluator in inputs_lookup_evaluator.iter() {
-                                    let gpu_data = input_lookup_evaluator.gpu_data();
-                                    let calculation_data = gpu_data.calculation_data(
-                                        unsafe { icicle_previous_value.as_ptr() },
-                                        false,
-                                        values.len() as u32,
-                                        rot_scale as u32,
-                                        isize as u32,
-                                    );
-                                    let horner_data = gpu_data.horner_data();
-
-                                    let mut cfg = GateOpsConfig::default();
-                                    cfg.is_async = true;
-                                    cfg.stream_handle = (&stream).into();
-                                    cfg.is_fixed_on_device = true;
-                                    cfg.is_advice_on_device = true;
-                                    cfg.is_instance_on_device = true;
-                                    cfg.is_previous_value_on_device = true;
-                                    cfg.is_result_on_device = true;
-
-                                    gate_evaluation(
-                                        &gate_data,
-                                        &calculation_data,
-                                        &horner_data,
-                                        &mut d_result[..],
-                                        &cfg,
-                                    )
-                                    .unwrap();
-
-                                    inplace_mul(&mut d_inputs_prods, &d_result, &stream);
-                                }
-
-                                let table_values: DeviceVec<ScalarField> = {
-                                    let gpu_data = table_lookup_evaluator.gpu_data();
-                                    let calculation_data = gpu_data.calculation_data(
-                                        unsafe { icicle_previous_value.as_ptr() },
-                                        false,
-                                        domain.extended_len() as u32,
-                                        rot_scale as u32,
-                                        isize as u32,
-                                    );
-                                    let horner_data = gpu_data.horner_data();
-
-                                    let mut cfg = GateOpsConfig::default();
-                                    cfg.is_async = true;
-                                    cfg.stream_handle = (&stream).into();
-                                    cfg.is_fixed_on_device = true;
-                                    cfg.is_advice_on_device = true;
-                                    cfg.is_instance_on_device = true;
-                                    cfg.is_previous_value_on_device = true;
-
-                                    let mut d_table_values =
-                                        DeviceVec::device_malloc_async(values.len(), &stream).unwrap();
-
-                                    gate_evaluation(
-                                        &gate_data,
-                                        &calculation_data,
-                                        &horner_data,
-                                        &mut d_table_values[..],
-                                        &cfg,
-                                    )
-                                    .unwrap();
-
-                                    d_table_values
-                                };
-
-                                stream.synchronize().unwrap();
-                                stream.destroy().unwrap();
-
-                                log::info!(
-                                    "evaluate_h lookup[{n}] inputs products and table: {:?}",
-                                    products_start.elapsed()
-                                );
-
-                                (d_inputs_prods, table_values)
-                            }
+                    let inv_sum_start = std::time::Instant::now();
+                    for input_lookup_evaluator in self.lookups[n].0.iter() {
+                        let gpu_data = input_lookup_evaluator.gpu_data();
+                        let calculation_data = gpu_data.calculation_data(
+                            std::ptr::null(),
+                            true,
+                            domain.extended_len() as u32,
+                            rot_scale as u32,
+                            isize as u32,
                         );
+                        let horner_data = gpu_data.horner_data();
+
+                        let mut cfg = GateOpsConfig::default();
+                        cfg.is_async = true;
+                        cfg.stream_handle = (&*inv_stream).into();
+                        cfg.is_fixed_on_device = true;
+                        cfg.is_advice_on_device = true;
+                        cfg.is_instance_on_device = true;
+                        cfg.is_previous_value_on_device = true;
+                        cfg.is_result_on_device = true;
+
+                        gate_evaluation(
+                            &gate_data,
+                            &calculation_data,
+                            &horner_data,
+                            &mut inv_result[..],
+                            &cfg,
+                        )
+                        .unwrap();
+
+                        let vec_cfg = VecOpsConfig::default();
+                        inplace_invert(&mut inv_result, inv_stream);
+                        accumulate_scalars(inv_accum, &inv_result, &vec_cfg).unwrap();
+                    }
+                    inv_stream.synchronize().unwrap();
+                    log::info!(
+                        "evaluate_h lookup[{n}] inputs inverse sums: {:?}",
+                        inv_sum_start.elapsed()
+                    );
+
+                    let mut prod_guard = lookup_resource_pool.take();
+                    prod_guard.prepare(domain.extended_len(), values.len());
+                    let (prod_stream, prod_result, prod_accum, prod_scratch) = prod_guard.borrow();
+
+                    prod_accum.copy_from_host_async(h_inputs_prods, prod_stream).unwrap();
+
+                    let products_start = std::time::Instant::now();
+                    for input_lookup_evaluator in self.lookups[n].0.iter() {
+                        let gpu_data = input_lookup_evaluator.gpu_data();
+                        let calculation_data = gpu_data.calculation_data(
+                            unsafe { icicle_previous_value.as_ptr() },
+                            false,
+                            values.len() as u32,
+                            rot_scale as u32,
+                            isize as u32,
+                        );
+                        let horner_data = gpu_data.horner_data();
+
+                        let mut cfg = GateOpsConfig::default();
+                        cfg.is_async = true;
+                        cfg.stream_handle = (&*prod_stream).into();
+                        cfg.is_fixed_on_device = true;
+                        cfg.is_advice_on_device = true;
+                        cfg.is_instance_on_device = true;
+                        cfg.is_previous_value_on_device = true;
+                        cfg.is_result_on_device = true;
+
+                        gate_evaluation(
+                            &gate_data,
+                            &calculation_data,
+                            &horner_data,
+                            &mut prod_result[..],
+                            &cfg,
+                        )
+                        .unwrap();
+
+                        inplace_mul(prod_accum, &prod_result, &*prod_stream);
+                    }
+
+                    let table_gpu_data = self.lookups[n].1.gpu_data();
+                    let table_calculation_data = table_gpu_data.calculation_data(
+                        unsafe { icicle_previous_value.as_ptr() },
+                        false,
+                        domain.extended_len() as u32,
+                        rot_scale as u32,
+                        isize as u32,
+                    );
+                    let table_horner_data = table_gpu_data.horner_data();
+
+                    let mut cfg = GateOpsConfig::default();
+                    cfg.is_async = true;
+                    cfg.stream_handle = (&*prod_stream).into();
+                    cfg.is_fixed_on_device = true;
+                    cfg.is_advice_on_device = true;
+                    cfg.is_instance_on_device = true;
+                    cfg.is_previous_value_on_device = true;
+
+                    gate_evaluation(
+                        &gate_data,
+                        &table_calculation_data,
+                        &table_horner_data,
+                        &mut prod_scratch[..],
+                        &cfg,
+                    )
+                    .unwrap();
+
+                    prod_stream.synchronize().unwrap();
+                    log::info!(
+                        "evaluate_h lookup[{n}] inputs products and table: {:?}",
+                        products_start.elapsed()
+                    );
 
                     let constraint_start = std::time::Instant::now();
                     let lookup_data = LookupData::new(
-                        unsafe { table_values.as_ptr() },
-                        table_values.len() as u32,
-                        unsafe { inputs_prods.as_ptr() },
-                        inputs_prods.len() as u32,
-                        unsafe { inputs_inv_sums.as_ptr() },
-                        inputs_inv_sums.len() as u32,
+                        unsafe { prod_scratch.as_ptr() },
+                        prod_scratch.len() as u32,
+                        unsafe { prod_accum.as_ptr() },
+                        prod_accum.len() as u32,
+                        unsafe { inv_accum.as_ptr() },
+                        inv_accum.len() as u32,
                         unsafe { phi_coset.as_ref().as_ptr() },
                         phi_coset.len() as u32,
                         unsafe { m_coset.as_ref().as_ptr() },
