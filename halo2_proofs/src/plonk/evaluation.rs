@@ -678,9 +678,11 @@ impl<C: CurveAffine> Evaluator<C> {
                 let h_inputs_inv_sum = HostSlice::from_slice(&inputs_inv_sum_vec);
 
                 for (n, lookup) in lookups.iter().enumerate() {
+                    let lookup_start = std::time::Instant::now();
 
                     let ((m_coset, phi_coset), (inputs_inv_sums, (inputs_prods, table_values))) = join(
                         || {
+                            let coset_start = std::time::Instant::now();
                             let mut stream_m_poly = IcicleStream::create().unwrap();
                             let mut stream_phi_poly = IcicleStream::create().unwrap();
 
@@ -692,10 +694,13 @@ impl<C: CurveAffine> Evaluator<C> {
                             stream_m_poly.destroy().unwrap();
                             stream_phi_poly.destroy().unwrap();
 
+                            log::info!("evaluate_h lookup[{n}] coset upload: {:?}", coset_start.elapsed());
+
                             (m_coset, phi_coset)
                         },
                         || join(
                             || {
+                                let inv_sum_start = std::time::Instant::now();
                                 let mut stream: IcicleStream = IcicleStream::create().unwrap();
 
                                 let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
@@ -802,9 +807,15 @@ impl<C: CurveAffine> Evaluator<C> {
                                 stream.synchronize().unwrap();
                                 stream.destroy().unwrap();
 
+                                log::info!(
+                                    "evaluate_h lookup[{n}] inputs inverse sums: {:?}",
+                                    inv_sum_start.elapsed()
+                                );
+
                                 d_inputs_inv_sum
                             },
                             || {
+                                let products_start = std::time::Instant::now();
                                 let mut stream = IcicleStream::create().unwrap();
                                 let mut d_result = DeviceVec::device_malloc_async(domain.extended_len(), &stream).unwrap();
 
@@ -977,11 +988,17 @@ impl<C: CurveAffine> Evaluator<C> {
                                 stream.synchronize().unwrap();
                                 stream.destroy().unwrap();
 
+                                log::info!(
+                                    "evaluate_h lookup[{n}] inputs products and table: {:?}",
+                                    products_start.elapsed()
+                                );
+
                                 (d_inputs_prods, table_values)
                             }
                         )
                     );
 
+                    let constraint_start = std::time::Instant::now();
                     let lookup_data = LookupData::new(
                         unsafe { table_values.as_ptr() },
                         table_values.len() as u32,
@@ -1015,6 +1032,12 @@ impl<C: CurveAffine> Evaluator<C> {
                     cfg.is_y_on_device = true;
                     cfg.is_result_on_device = true;
                     lookups_constraint(&lookup_data, &mut icicle_previous_value, &cfg).unwrap();
+
+                    log::info!(
+                        "evaluate_h lookup[{n}] lookups_constraint: {:?}",
+                        constraint_start.elapsed()
+                    );
+                    log::info!("evaluate_h lookup[{n}] total: {:?}", lookup_start.elapsed());
                 }
 
                 let result: Vec<C::ScalarExt> = c_scalars_from_device_vec(&mut icicle_previous_value, &IcicleStream::default());
