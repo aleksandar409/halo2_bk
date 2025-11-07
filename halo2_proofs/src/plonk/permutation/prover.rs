@@ -88,6 +88,17 @@ impl Argument {
         let mut sets = vec![];
         let mut stream = IcicleStream::create().unwrap();
 
+        let use_gpu_denominator =
+            std::env::var("USE_GPU").is_ok() && crate::icicle::is_gpu_supported_field(&C::Scalar::ONE);
+        let beta_gamma_device = if use_gpu_denominator {
+            Some((
+                crate::icicle::icicle_scalar_from_c_scalar(&*beta),
+                crate::icicle::icicle_scalar_from_c_scalar(&*gamma),
+            ))
+        } else {
+            None
+        };
+
         for (chunk_idx, (columns, permutations)) in self
             .columns
             .chunks(chunk_len)
@@ -104,12 +115,6 @@ impl Argument {
             // and i is the ith row of the column.
 
             let mut modified_values = vec![C::Scalar::ONE; params.n() as usize];
-            let use_gpu_denominator =
-                std::env::var("USE_GPU").is_ok() && crate::icicle::is_gpu_supported_field(&C::Scalar::ONE);
-            let beta_device = crate::icicle::icicle_scalar_from_c_scalar(&*beta);
-            let gamma_device = crate::icicle::icicle_scalar_from_c_scalar(&*gamma);
-            log::info!("        ^^^^permutation::commit: beta and gamma device took {:?}", chunk_start.elapsed());
-
             if use_gpu_denominator {
                 log::info!("    ---permutation::commit: using GPU for denominator");
                 let mut d_modified = crate::icicle::device_vec_from_c_scalars(&modified_values, &stream);
@@ -127,19 +132,19 @@ impl Argument {
                     let permuted_device =
                         crate::icicle::device_vec_from_c_scalars(permuted_column_values, &stream);
 
+                    let (beta_device, gamma_device) = beta_gamma_device.as_ref().expect("beta/gamma not available");
                     crate::icicle::permutation_denominator_accumulate(
                         &mut d_modified,
                         &column_device,
                         &permuted_device,
-                        beta_device,
-                        gamma_device,
+                        *beta_device,
+                        *gamma_device,
                         &stream,
                     );
                 }
-                let start = Instant::now();
+                crate::icicle::inplace_invert(&mut d_modified[..], &stream);
 
                 modified_values = crate::icicle::c_scalars_from_device_vec(&mut d_modified, &stream);
-                log::info!("        ++++permutation::commit: device vec to c scalars took {:?}", start.elapsed());
             } else {
                 // Iterate over each column of the permutation on CPU
                 for (&column, permuted_column_values) in columns.iter().zip(permutations.iter()) {
@@ -158,11 +163,10 @@ impl Argument {
                         }
                     });
                 }
+                modified_values = icicle_invert(&modified_values, &stream);
             }
             log::info!("    permutation::commit: column iteration took {:?}", chunk_start.elapsed());
             let start = Instant::now();
-            // Invert to obtain the denominator for the permutation product polynomial
-            modified_values = icicle_invert(&modified_values, &stream);
             // Iterate over each column again, this time finishing the computation
             // of the entire fraction by computing the numerators
             for &column in columns.iter() {
