@@ -19,6 +19,7 @@ use group::{
     ff::Field,
     Curve,
 };
+use icicle_bn254::curve::ScalarField;
 use icicle_runtime::{
     memory::{DeviceVec, HostSlice},
     stream::IcicleStream,
@@ -30,6 +31,7 @@ use std::{
     iter,
     ops::{Mul, MulAssign},
 };
+use std::sync::{Arc, Mutex};
 
 
 #[derive(Debug)]
@@ -44,6 +46,8 @@ pub(in crate::plonk) struct Committed<C: CurveAffine> {
     pub(in crate::plonk) m_poly: Polynomial<C::Scalar, Coeff>,
     pub(in crate::plonk) phi_poly: Polynomial<C::Scalar, Coeff>,
     pub(in crate::plonk) commitment: C,
+    pub(in crate::plonk) icicle_m_coset: Mutex<Option<Arc<DeviceVec<ScalarField>>>>,
+    pub(in crate::plonk) icicle_phi_coset: Mutex<Option<Arc<DeviceVec<ScalarField>>>>,
 }
 
 impl<C: SerdeCurveAffine> Committed<C> {
@@ -74,6 +78,8 @@ impl<C: SerdeCurveAffine> Committed<C> {
             m_poly,
             phi_poly,
             commitment,
+            icicle_m_coset: Mutex::new(None),
+            icicle_phi_coset: Mutex::new(None),
         })
     }
 }
@@ -390,15 +396,66 @@ impl<C: CurveAffine> Prepared<C> {
         stream.synchronize().unwrap();
         stream.destroy().unwrap();
 
+        let (icicle_m_coset, icicle_phi_coset) = Committed::<C>::precompute_cosets(
+            &vk.domain,
+            &m_poly,
+            &phi_poly,
+        );
+
         Ok(Committed {
             m_poly,
             phi_poly,
             commitment: phi_commitment,
+            icicle_m_coset: Mutex::new(Some(icicle_m_coset)),
+            icicle_phi_coset: Mutex::new(Some(icicle_phi_coset)),
         })
     }
 }
 
 impl<C: CurveAffine> Committed<C> {
+    fn precompute_cosets(
+        domain: &EvaluationDomain<C::Scalar>,
+        m_poly: &Polynomial<C::Scalar, Coeff>,
+        phi_poly: &Polynomial<C::Scalar, Coeff>,
+    ) -> (Arc<DeviceVec<ScalarField>>, Arc<DeviceVec<ScalarField>>) {
+        let mut stream = IcicleStream::create().unwrap();
+        let m_coset = domain.coeff_to_extended_device_vec(m_poly, &stream);
+        let phi_coset = domain.coeff_to_extended_device_vec(phi_poly, &stream);
+        stream.synchronize().unwrap();
+        stream.destroy().unwrap();
+
+        (Arc::new(m_coset), Arc::new(phi_coset))
+    }
+
+    fn compute_coset(
+        domain: &EvaluationDomain<C::Scalar>,
+        poly: &Polynomial<C::Scalar, Coeff>,
+        slot: &Mutex<Option<Arc<DeviceVec<ScalarField>>>>,
+    ) -> Arc<DeviceVec<ScalarField>> {
+        let mut guard = slot.lock().unwrap();
+        if let Some(existing) = guard.as_ref() {
+            return existing.clone();
+        }
+
+        let mut stream = IcicleStream::create().unwrap();
+        let coset = domain.coeff_to_extended_device_vec(poly, &stream);
+        stream.synchronize().unwrap();
+        stream.destroy().unwrap();
+
+        let coset = Arc::new(coset);
+        *guard = Some(coset.clone());
+        coset
+    }
+
+    pub(in crate::plonk) fn cosets(
+        &self,
+        domain: &EvaluationDomain<C::Scalar>,
+    ) -> (Arc<DeviceVec<ScalarField>>, Arc<DeviceVec<ScalarField>>) {
+        let m = Self::compute_coset(domain, &self.m_poly, &self.icicle_m_coset);
+        let phi = Self::compute_coset(domain, &self.phi_poly, &self.icicle_phi_coset);
+        (m, phi)
+    }
+
     pub(in crate::plonk) fn evaluate<E: EncodedChallenge<C>, T: TranscriptWrite<C, E>>(
         self,
         vk: &VerifyingKey<C>,

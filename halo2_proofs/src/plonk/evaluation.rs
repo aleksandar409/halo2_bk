@@ -680,25 +680,14 @@ impl<C: CurveAffine> Evaluator<C> {
                 for (n, lookup) in lookups.iter().enumerate() {
                     let lookup_start = std::time::Instant::now();
 
-                    let ((m_coset, phi_coset), (inputs_inv_sums, (inputs_prods, table_values))) = join(
-                        || {
-                            let coset_start = std::time::Instant::now();
-                            let mut stream_m_poly = IcicleStream::create().unwrap();
-                            let mut stream_phi_poly = IcicleStream::create().unwrap();
+                    let coset_start = std::time::Instant::now();
+                    let (m_coset, phi_coset) = lookup.cosets(domain);
+                    log::info!(
+                        "evaluate_h lookup[{n}] coset upload: {:?}",
+                        coset_start.elapsed()
+                    );
 
-                            let m_coset = domain.coeff_to_extended_device_vec(&lookup.m_poly, &stream_m_poly);
-                            let phi_coset = domain.coeff_to_extended_device_vec(&lookup.phi_poly, &stream_phi_poly);
-
-                            stream_m_poly.synchronize().unwrap();
-                            stream_phi_poly.synchronize().unwrap();
-                            stream_m_poly.destroy().unwrap();
-                            stream_phi_poly.destroy().unwrap();
-
-                            log::info!("evaluate_h lookup[{n}] coset upload: {:?}", coset_start.elapsed());
-
-                            (m_coset, phi_coset)
-                        },
-                        || join(
+                    let (inputs_inv_sums, (inputs_prods, table_values)) = join(
                             || {
                                 let inv_sum_start = std::time::Instant::now();
                                 let mut stream: IcicleStream = IcicleStream::create().unwrap();
@@ -995,8 +984,7 @@ impl<C: CurveAffine> Evaluator<C> {
 
                                 (d_inputs_prods, table_values)
                             }
-                        )
-                    );
+                        );
 
                     let constraint_start = std::time::Instant::now();
                     let lookup_data = LookupData::new(
@@ -1006,9 +994,9 @@ impl<C: CurveAffine> Evaluator<C> {
                         inputs_prods.len() as u32,
                         unsafe { inputs_inv_sums.as_ptr() },
                         inputs_inv_sums.len() as u32,
-                        unsafe { phi_coset.as_ptr() },
+                        unsafe { phi_coset.as_ref().as_ptr() },
                         phi_coset.len() as u32,
-                        unsafe { m_coset.as_ptr() },
+                        unsafe { m_coset.as_ref().as_ptr() },
                         m_coset.len() as u32,
                         unsafe { icicle_l0.as_ptr() },
                         l0.len() as u32,
