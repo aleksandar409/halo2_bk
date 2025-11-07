@@ -968,6 +968,10 @@ impl<C: CurveAffine> Evaluator<C> {
                         "evaluate_h lookup[{n}] inputs inverse sums: {:?}",
                         inv_sum_start.elapsed()
                     );
+                    log::info!(
+                        "evaluate_h lookup[{n}] inverse buffer size: {}",
+                        inv_accum.len()
+                    );
 
                     let mut prod_guard = lookup_resource_pool.take();
                     prod_guard.prepare(domain.extended_len(), values.len());
@@ -1041,6 +1045,11 @@ impl<C: CurveAffine> Evaluator<C> {
                     log::info!(
                         "evaluate_h lookup[{n}] inputs products and table: {:?}",
                         products_start.elapsed()
+                    );
+                    log::info!(
+                        "evaluate_h lookup[{n}] product buffer size: {} table size: {}",
+                        prod_accum.len(),
+                        prod_scratch.len()
                     );
 
                     let constraint_start = std::time::Instant::now();
