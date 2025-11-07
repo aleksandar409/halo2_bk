@@ -104,23 +104,56 @@ impl Argument {
             // and i is the ith row of the column.
 
             let mut modified_values = vec![C::Scalar::ONE; params.n() as usize];
+            let use_gpu_denominator =
+                std::env::var("USE_GPU").is_ok() && crate::icicle::is_gpu_supported_field(&C::Scalar::ONE);
+            let beta_device = crate::icicle::icicle_scalar_from_c_scalar(&*beta);
+            let gamma_device = crate::icicle::icicle_scalar_from_c_scalar(&*gamma);
 
-            // Iterate over each column of the permutation
-            for (&column, permuted_column_values) in columns.iter().zip(permutations.iter()) {
-                let values = match column.column_type() {
-                    Any::Advice(_) => advice,
-                    Any::Fixed => fixed,
-                    Any::Instance => instance,
-                };
-                parallelize(&mut modified_values, |modified_values, start| {
-                    for ((modified_values, value), permuted_value) in modified_values
-                        .iter_mut()
-                        .zip(values[column.index()][start..].iter())
-                        .zip(permuted_column_values[start..].iter())
-                    {
-                        *modified_values *= &(*beta * permuted_value + &*gamma + value);
-                    }
-                });
+            if use_gpu_denominator {
+                let mut d_modified = crate::icicle::device_vec_from_c_scalars(&modified_values, &stream);
+
+                for (&column, permuted_column_values) in columns.iter().zip(permutations.iter()) {
+                    let values = match column.column_type() {
+                        Any::Advice(_) => advice,
+                        Any::Fixed => fixed,
+                        Any::Instance => instance,
+                    };
+
+                    let column_slice: &[C::Scalar] = values[column.index()].as_ref();
+                    let column_device =
+                        crate::icicle::device_vec_from_c_scalars(column_slice, &stream);
+                    let permuted_device =
+                        crate::icicle::device_vec_from_c_scalars(permuted_column_values, &stream);
+
+                    crate::icicle::permutation_denominator_accumulate(
+                        &mut d_modified,
+                        &column_device,
+                        &permuted_device,
+                        beta_device,
+                        gamma_device,
+                        &stream,
+                    );
+                }
+
+                modified_values = crate::icicle::c_scalars_from_device_vec(&mut d_modified, &stream);
+            } else {
+                // Iterate over each column of the permutation on CPU
+                for (&column, permuted_column_values) in columns.iter().zip(permutations.iter()) {
+                    let values = match column.column_type() {
+                        Any::Advice(_) => advice,
+                        Any::Fixed => fixed,
+                        Any::Instance => instance,
+                    };
+                    parallelize(&mut modified_values, |modified_values, start| {
+                        for ((modified_values, value), permuted_value) in modified_values
+                            .iter_mut()
+                            .zip(values[column.index()][start..].iter())
+                            .zip(permuted_column_values[start..].iter())
+                        {
+                            *modified_values *= &(*beta * permuted_value + &*gamma + value);
+                        }
+                    });
+                }
             }
             log::info!("    permutation::commit: column iteration took {:?}", chunk_start.elapsed());
             let start = Instant::now();

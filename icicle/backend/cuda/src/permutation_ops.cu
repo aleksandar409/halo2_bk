@@ -290,6 +290,58 @@ template cudaError_t permutation_evaluation_cuda<scalar_t>(
     cudaStream_t
 );
 
+template <typename S>
+__global__ void permutation_denominator_kernel(
+    S* modified,
+    const S* column,
+    const S* permuted,
+    S beta,
+    S gamma,
+    uint32_t len)
+{
+    uint32_t idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= len) {
+        return;
+    }
+    S term = beta * permuted[idx] + gamma + column[idx];
+    modified[idx] = modified[idx] * term;
+}
+
+template <typename S>
+cudaError_t permutation_denominator_accumulate_cuda(
+    S* d_modified,
+    const S* d_column,
+    const S* d_permuted,
+    S beta,
+    S gamma,
+    uint32_t len,
+    cudaStream_t stream)
+{
+    const int block_size = 256;
+    const int num_blocks = (len + block_size - 1) / block_size;
+
+    permutation_denominator_kernel<S><<<num_blocks, block_size, 0, stream>>>(
+        d_modified,
+        d_column,
+        d_permuted,
+        beta,
+        gamma,
+        len
+    );
+
+    return cudaGetLastError();
+}
+
+template cudaError_t permutation_denominator_accumulate_cuda<scalar_t>(
+    scalar_t*,
+    const scalar_t*,
+    const scalar_t*,
+    scalar_t,
+    scalar_t,
+    uint32_t,
+    cudaStream_t
+);
+
 } // namespace permutation
 
 namespace icicle {
@@ -394,6 +446,76 @@ static eIcicleError permutation_evaluation_cuda_backend(
 }
 
 REGISTER_PERMUTATION_EVALUATION_BACKEND("CUDA", permutation_evaluation_cuda_backend);
+
+  template <typename S = scalar_t>
+  eIcicleError permutation_denominator_accumulate_cuda(
+    const Device& device,
+    S* modified,
+    const S* column,
+    const S* permuted,
+    uint32_t len,
+    S beta,
+    S gamma,
+    const PermutationConfig& config)
+  {
+    cudaStream_t stream = config.stream
+        ? static_cast<cudaStream_t>(config.stream)
+        : nullptr;
+
+    cudaError_t err = permutation::permutation_denominator_accumulate_cuda<S>(
+      modified,
+      column,
+      permuted,
+      beta,
+      gamma,
+      len,
+      stream
+    );
+
+    if (err != cudaSuccess) {
+      return eIcicleError::UNKNOWN_ERROR;
+    }
+
+    if (!config.is_async) {
+      if (stream) {
+        cudaError_t sync_err = cudaStreamSynchronize(stream);
+        if (sync_err != cudaSuccess) {
+          return eIcicleError::UNKNOWN_ERROR;
+        }
+      } else {
+        cudaError_t sync_err = cudaDeviceSynchronize();
+        if (sync_err != cudaSuccess) {
+          return eIcicleError::UNKNOWN_ERROR;
+        }
+      }
+    }
+
+    return eIcicleError::SUCCESS;
+  }
+
+  static eIcicleError permutation_denominator_accumulate_cuda_backend(
+    const Device& device,
+    scalar_t* modified,
+    const scalar_t* column,
+    const scalar_t* permuted,
+    uint32_t len,
+    scalar_t beta,
+    scalar_t gamma,
+    const PermutationConfig& config)
+  {
+    return permutation_denominator_accumulate_cuda<scalar_t>(
+      device,
+      modified,
+      column,
+      permuted,
+      len,
+      beta,
+      gamma,
+      config
+    );
+  }
+
+REGISTER_PERMUTATION_DENOMINATOR_BACKEND("CUDA", permutation_denominator_accumulate_cuda_backend);
 
 } // namespace icicle
 
