@@ -131,8 +131,10 @@ impl Argument {
                     let permuted_device =
                         crate::icicle::device_vec_from_c_scalars(permuted_column_values, &stream);
 
+                    let start = Instant::now();
                     let (beta_device, gamma_device) =
                         beta_gamma_device.as_ref().expect("beta/gamma not available");
+                    log::info!("        *** beta_gamma took {:?}", start.elapsed());
                     crate::icicle::permutation_denominator_accumulate(
                         &mut d_modified,
                         &column_device,
