@@ -671,21 +671,26 @@ where
     let xn = x.pow([params.n()]);
 
     if P::QUERY_INSTANCE {
-        // Compute and hash instance evals for each circuit instance
+        let instance_eval_points: Vec<_> = meta
+            .instance_queries
+            .iter()
+            .map(|&(_, at)| domain.rotate_omega(*x, at))
+            .collect();
+        let instance_columns: Vec<_> = meta
+            .instance_queries
+            .iter()
+            .map(|&(column, _)| column)
+            .collect();
+
         for instance in instance.iter() {
-            // Evaluate polynomials at omega^i x
-            let instance_evals: Vec<_> = meta
-                .instance_queries
-                .iter()
-                .map(|&(column, at)| {
-                    eval_polynomial(
-                        &instance.instance_polys[column.index()],
-                        domain.rotate_omega(*x, at),
-                    )
+            let instance_evals: Vec<_> = instance_columns
+                .par_iter()
+                .zip(instance_eval_points.par_iter())
+                .map(|(&column, &point)| {
+                    eval_polynomial(&instance.instance_polys[column.index()], point)
                 })
                 .collect();
 
-            // Hash each instance column evaluation
             for eval in instance_evals.iter() {
                 transcript.write_scalar(*eval)?;
             }
