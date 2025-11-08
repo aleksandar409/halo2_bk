@@ -182,9 +182,15 @@ impl Argument {
                     numerator_start.elapsed()
                 );
 
+                let start = Instant::now();
                 let last_z_device = crate::icicle::icicle_scalar_from_c_scalar(&last_z);
+                log::info!("        ^^^^ +++ 111 permutation::commit: last_z device took {:?}", start.elapsed());
+                let start = Instant::now();
                 let mut d_z = crate::icicle::permutation_prefix_product(&d_modified, last_z_device, &stream);
+                log::info!("        ^^^^ +++ 222 permutation::commit: permutation prefix product took {:?}", start.elapsed());
+                let start = Instant::now();
                 z_values = crate::icicle::c_scalars_from_device_vec(&mut d_z, &stream);
+                log::info!("        ^^^^ +++ 333 permutation::commit: c scalars from device vec took {:?}", start.elapsed());
             } else {
                 let mut modified_values = vec![C::Scalar::ONE; params.n() as usize];
                 // Iterate over each column of the permutation on CPU
