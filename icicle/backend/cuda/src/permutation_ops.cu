@@ -393,33 +393,6 @@ __global__ void permutation_prefix_product_kernel(
     }
 }
 
-template <typename S>
-cudaError_t permutation_numerator_accumulate_cuda(
-    S* d_modified,
-    const S* d_column,
-    S beta,
-    S gamma,
-    S delta_base,
-    S omega,
-    uint32_t len,
-    cudaStream_t stream)
-{
-    const int block_size = 256;
-    const int num_blocks = (len + block_size - 1) / block_size;
-
-    permutation_numerator_kernel<S><<<num_blocks, block_size, 0, stream>>>(
-        d_modified,
-        d_column,
-        beta,
-        gamma,
-        delta_base,
-        omega,
-        len
-    );
-
-    return cudaGetLastError();
-}
-
 template <typename E>
 cudaError_t permutation_numerator_accumulate_cuda(
     E* modified,
