@@ -479,9 +479,11 @@ where
     };
 
     log::info!("advice collection took {:?}", start.elapsed());
-    let start = Instant::now();
+    let loookup_start = Instant::now();
     // Sample theta challenge for keeping lookup columns linearly independent
     let theta: ChallengeTheta<_> = transcript.squeeze_challenge_scalar();
+    log::info!("   +++ theta collection took {:?}", loookup_start.elapsed());
+    let start = Instant::now();
 
     #[cfg(feature = "mv-lookup")]
     let lookups: Vec<Vec<lookup::prover::Prepared<Scheme::Curve>>> = instance
@@ -508,7 +510,8 @@ where
                 .collect()
         })
         .collect::<Result<Vec<_>, _>>()?;
-
+    log::info!("   +++ lookups collection took {:?}", start.elapsed());
+    let start = Instant::now();
     #[cfg(feature = "mv-lookup")]
     {
         for lookups_ in &lookups {
@@ -517,7 +520,8 @@ where
             }
         }
     }
-    log::info!("lookups collection took {:?}", start.elapsed());
+    log::info!("   +++ lookups commit took {:?}", start.elapsed());
+    log::info!("lookups collection took {:?}", loookup_start.elapsed());
     let start = Instant::now();
     
     // Sample beta challenge
