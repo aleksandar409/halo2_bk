@@ -295,6 +295,33 @@ pub fn permutation_denominator_accumulate(
     .unwrap();
 }
 
+pub fn permutation_numerator_accumulate(
+    modified: &mut DeviceVec<ScalarField>,
+    column: &DeviceVec<ScalarField>,
+    beta: ScalarField,
+    gamma: ScalarField,
+    delta_base: ScalarField,
+    omega: ScalarField,
+    stream: &IcicleStream,
+) {
+    let mut cfg = permutation_ops::PermutationConfig::default();
+    cfg.stream_handle = stream.into();
+    cfg.is_async = false;
+    cfg.is_data_on_device = true;
+
+    permutation_ops::permutation_numerator_accumulate::<ScalarField>(
+        modified,
+        column,
+        &beta,
+        &gamma,
+        &delta_base,
+        &omega,
+        column.len() as u32,
+        &cfg,
+    )
+    .unwrap();
+}
+
 /// icicle scalars from c scalars
 pub fn icicle_scalars_from_c_scalars<G: PrimeField>(coeffs: &[G]) -> Vec<ScalarField> {
     coeffs.par_iter().map(|coef| {

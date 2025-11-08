@@ -127,12 +127,12 @@ impl Argument {
                     };
 
                     let column_slice: &[C::Scalar] = values[column.index()].as_ref();
-                    let column_device =
-                        crate::icicle::device_vec_from_c_scalars(column_slice, &stream);
+                    let column_device = crate::icicle::device_vec_from_c_scalars(column_slice, &stream);
                     let permuted_device =
                         crate::icicle::device_vec_from_c_scalars(permuted_column_values, &stream);
 
-                    let (beta_device, gamma_device) = beta_gamma_device.as_ref().expect("beta/gamma not available");
+                    let (beta_device, gamma_device) =
+                        beta_gamma_device.as_ref().expect("beta/gamma not available");
                     crate::icicle::permutation_denominator_accumulate(
                         &mut d_modified,
                         &column_device,
@@ -142,7 +142,44 @@ impl Argument {
                         &stream,
                     );
                 }
+                log::info!(
+                    "    permutation::commit: column iteration took {:?}",
+                    chunk_start.elapsed()
+                );
+
                 crate::icicle::inplace_invert(&mut d_modified[..], &stream);
+
+                let numerator_start = Instant::now();
+                let omega_device = crate::icicle::icicle_scalar_from_c_scalar(&domain.get_omega());
+                for &column in columns.iter() {
+                    let values = match column.column_type() {
+                        Any::Advice(_) => advice,
+                        Any::Fixed => fixed,
+                        Any::Instance => instance,
+                    };
+
+                    let column_slice: &[C::Scalar] = values[column.index()].as_ref();
+                    let column_device = crate::icicle::device_vec_from_c_scalars(column_slice, &stream);
+
+                    let (beta_device, gamma_device) =
+                        beta_gamma_device.as_ref().expect("beta/gamma not available");
+                    let delta_device = crate::icicle::icicle_scalar_from_c_scalar(&deltaomega);
+                    crate::icicle::permutation_numerator_accumulate(
+                        &mut d_modified,
+                        &column_device,
+                        *beta_device,
+                        *gamma_device,
+                        delta_device,
+                        omega_device,
+                        &stream,
+                    );
+
+                    deltaomega *= &<C::Scalar as PrimeField>::DELTA;
+                }
+                log::info!(
+                    "    permutation::commit: deltaomega iteration took {:?}",
+                    numerator_start.elapsed()
+                );
 
                 modified_values = crate::icicle::c_scalars_from_device_vec(&mut d_modified, &stream);
             } else {
@@ -163,33 +200,40 @@ impl Argument {
                         }
                     });
                 }
+                log::info!(
+                    "    permutation::commit: column iteration took {:?}",
+                    chunk_start.elapsed()
+                );
+                let start = Instant::now();
+                // Invert to obtain the denominator for the permutation product polynomial
                 modified_values = icicle_invert(&modified_values, &stream);
+                // Iterate over each column again, this time finishing the computation
+                // of the entire fraction by computing the numerators
+                for &column in columns.iter() {
+                    let omega = domain.get_omega();
+                    let values = match column.column_type() {
+                        Any::Advice(_) => advice,
+                        Any::Fixed => fixed,
+                        Any::Instance => instance,
+                    };
+                    parallelize(&mut modified_values, |modified_values, start| {
+                        let mut deltaomega = deltaomega * &omega.pow_vartime([start as u64, 0, 0, 0]);
+                        for (modified_values, value) in modified_values
+                            .iter_mut()
+                            .zip(values[column.index()][start..].iter())
+                        {
+                            // Multiply by p_j(omega^i) + delta^j omega^i beta + gamma
+                            *modified_values *= &(deltaomega * &*beta + &*gamma + value);
+                            deltaomega *= &omega;
+                        }
+                    });
+                    deltaomega *= &<C::Scalar as PrimeField>::DELTA;
+                }
+                log::info!(
+                    "    permutation::commit: deltaomega iteration took {:?}",
+                    start.elapsed()
+                );
             }
-            log::info!("    permutation::commit: column iteration took {:?}", chunk_start.elapsed());
-            let start = Instant::now();
-            // Iterate over each column again, this time finishing the computation
-            // of the entire fraction by computing the numerators
-            for &column in columns.iter() {
-                let omega = domain.get_omega();
-                let values = match column.column_type() {
-                    Any::Advice(_) => advice,
-                    Any::Fixed => fixed,
-                    Any::Instance => instance,
-                };
-                parallelize(&mut modified_values, |modified_values, start| {
-                    let mut deltaomega = deltaomega * &omega.pow_vartime([start as u64, 0, 0, 0]);
-                    for (modified_values, value) in modified_values
-                        .iter_mut()
-                        .zip(values[column.index()][start..].iter())
-                    {
-                        // Multiply by p_j(\omega^i) + \delta^j \omega^i \beta
-                        *modified_values *= &(deltaomega * &*beta + &*gamma + value);
-                        deltaomega *= &omega;
-                    }
-                });
-                deltaomega *= &<C::Scalar as PrimeField>::DELTA;
-            }
-            log::info!("    permutation::commit: deltaomega iteration took {:?}", start.elapsed());
             let start = Instant::now();
             // The modified_values vector is a vector of products of fractions
             // of the form
