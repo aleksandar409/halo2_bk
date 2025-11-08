@@ -4,6 +4,7 @@ use group::{
     Curve,
 };
 use icicle_runtime::stream::IcicleStream;
+use instant::Instant;
 use rand_core::RngCore;
 use std::iter::{self, ExactSizeIterator};
 
@@ -61,6 +62,13 @@ impl Argument {
         mut rng: R,
         transcript: &mut T,
     ) -> Result<Committed<C>, Error> {
+        let commit_start = Instant::now();
+        log::info!(
+            "permutation::commit: start (columns={}, chunk_len={}, degree={})",
+            self.columns.len(),
+            pk.vk.cs_degree - 2,
+            pk.vk.cs_degree
+        );
         let domain = &pk.vk.domain;
 
         // How many columns can be included in a single permutation polynomial?
@@ -80,11 +88,24 @@ impl Argument {
         let mut sets = vec![];
         let mut stream = IcicleStream::create().unwrap();
 
-        for (columns, permutations) in self
+        let use_gpu_denominator =
+            std::env::var("USE_GPU").is_ok() && crate::icicle::is_gpu_supported_field(&C::Scalar::ONE);
+        let beta_gamma_device = if use_gpu_denominator {
+            Some((
+                crate::icicle::icicle_scalar_from_c_scalar(&*beta),
+                crate::icicle::icicle_scalar_from_c_scalar(&*gamma),
+            ))
+        } else {
+            None
+        };
+
+        for (chunk_idx, (columns, permutations)) in self
             .columns
             .chunks(chunk_len)
             .zip(pkey.permutations.chunks(chunk_len))
+            .enumerate()
         {
+            let chunk_start = Instant::now();
             // Goal is to compute the products of fractions
             //
             // (p_j(\omega^i) + \delta^j \omega^i \beta + \gamma) /
@@ -94,50 +115,128 @@ impl Argument {
             // and i is the ith row of the column.
 
             let mut modified_values = vec![C::Scalar::ONE; params.n() as usize];
+            if use_gpu_denominator {
+                log::info!("    ---permutation::commit: using GPU for denominator");
+                let mut d_modified = crate::icicle::device_vec_from_c_scalars(&modified_values, &stream);
 
-            // Iterate over each column of the permutation
-            for (&column, permuted_column_values) in columns.iter().zip(permutations.iter()) {
-                let values = match column.column_type() {
-                    Any::Advice(_) => advice,
-                    Any::Fixed => fixed,
-                    Any::Instance => instance,
-                };
-                parallelize(&mut modified_values, |modified_values, start| {
-                    for ((modified_values, value), permuted_value) in modified_values
-                        .iter_mut()
-                        .zip(values[column.index()][start..].iter())
-                        .zip(permuted_column_values[start..].iter())
-                    {
-                        *modified_values *= &(*beta * permuted_value + &*gamma + value);
-                    }
-                });
+                for (&column, permuted_column_values) in columns.iter().zip(permutations.iter()) {
+                    let values = match column.column_type() {
+                        Any::Advice(_) => advice,
+                        Any::Fixed => fixed,
+                        Any::Instance => instance,
+                    };
+
+                    let column_slice: &[C::Scalar] = values[column.index()].as_ref();
+                    let column_device = crate::icicle::device_vec_from_c_scalars(column_slice, &stream);
+                    let permuted_device =
+                        crate::icicle::device_vec_from_c_scalars(permuted_column_values, &stream);
+
+                    let start = Instant::now();
+                    let (beta_device, gamma_device) =
+                        beta_gamma_device.as_ref().expect("beta/gamma not available");
+                    log::info!("        *** beta_gamma took {:?}", start.elapsed());
+                    crate::icicle::permutation_denominator_accumulate(
+                        &mut d_modified,
+                        &column_device,
+                        &permuted_device,
+                        *beta_device,
+                        *gamma_device,
+                        &stream,
+                    );
+                }
+                log::info!(
+                    "    permutation::commit: column iteration took {:?}",
+                    chunk_start.elapsed()
+                );
+
+                crate::icicle::inplace_invert(&mut d_modified[..], &stream);
+
+                let numerator_start = Instant::now();
+                let omega_device = crate::icicle::icicle_scalar_from_c_scalar(&domain.get_omega());
+                for &column in columns.iter() {
+                    let values = match column.column_type() {
+                        Any::Advice(_) => advice,
+                        Any::Fixed => fixed,
+                        Any::Instance => instance,
+                    };
+
+                    let column_slice: &[C::Scalar] = values[column.index()].as_ref();
+                    let column_device = crate::icicle::device_vec_from_c_scalars(column_slice, &stream);
+
+                    let (beta_device, gamma_device) =
+                        beta_gamma_device.as_ref().expect("beta/gamma not available");
+                    let delta_device = crate::icicle::icicle_scalar_from_c_scalar(&deltaomega);
+                    crate::icicle::permutation_numerator_accumulate(
+                        &mut d_modified,
+                        &column_device,
+                        *beta_device,
+                        *gamma_device,
+                        delta_device,
+                        omega_device,
+                        &stream,
+                    );
+
+                    deltaomega *= &<C::Scalar as PrimeField>::DELTA;
+                }
+                log::info!(
+                    "    permutation::commit: deltaomega iteration took {:?}",
+                    numerator_start.elapsed()
+                );
+
+                modified_values = crate::icicle::c_scalars_from_device_vec(&mut d_modified, &stream);
+            } else {
+                // Iterate over each column of the permutation on CPU
+                for (&column, permuted_column_values) in columns.iter().zip(permutations.iter()) {
+                    let values = match column.column_type() {
+                        Any::Advice(_) => advice,
+                        Any::Fixed => fixed,
+                        Any::Instance => instance,
+                    };
+                    parallelize(&mut modified_values, |modified_values, start| {
+                        for ((modified_values, value), permuted_value) in modified_values
+                            .iter_mut()
+                            .zip(values[column.index()][start..].iter())
+                            .zip(permuted_column_values[start..].iter())
+                        {
+                            *modified_values *= &(*beta * permuted_value + &*gamma + value);
+                        }
+                    });
+                }
+                log::info!(
+                    "    permutation::commit: column iteration took {:?}",
+                    chunk_start.elapsed()
+                );
+                let start = Instant::now();
+                // Invert to obtain the denominator for the permutation product polynomial
+                modified_values = icicle_invert(&modified_values, &stream);
+                // Iterate over each column again, this time finishing the computation
+                // of the entire fraction by computing the numerators
+                for &column in columns.iter() {
+                    let omega = domain.get_omega();
+                    let values = match column.column_type() {
+                        Any::Advice(_) => advice,
+                        Any::Fixed => fixed,
+                        Any::Instance => instance,
+                    };
+                    parallelize(&mut modified_values, |modified_values, start| {
+                        let mut deltaomega = deltaomega * &omega.pow_vartime([start as u64, 0, 0, 0]);
+                        for (modified_values, value) in modified_values
+                            .iter_mut()
+                            .zip(values[column.index()][start..].iter())
+                        {
+                            // Multiply by p_j(omega^i) + delta^j omega^i beta + gamma
+                            *modified_values *= &(deltaomega * &*beta + &*gamma + value);
+                            deltaomega *= &omega;
+                        }
+                    });
+                    deltaomega *= &<C::Scalar as PrimeField>::DELTA;
+                }
+                log::info!(
+                    "    permutation::commit: deltaomega iteration took {:?}",
+                    start.elapsed()
+                );
             }
-
-            // Invert to obtain the denominator for the permutation product polynomial
-            modified_values = icicle_invert(&modified_values, &stream);
-            // Iterate over each column again, this time finishing the computation
-            // of the entire fraction by computing the numerators
-            for &column in columns.iter() {
-                let omega = domain.get_omega();
-                let values = match column.column_type() {
-                    Any::Advice(_) => advice,
-                    Any::Fixed => fixed,
-                    Any::Instance => instance,
-                };
-                parallelize(&mut modified_values, |modified_values, start| {
-                    let mut deltaomega = deltaomega * &omega.pow_vartime([start as u64, 0, 0, 0]);
-                    for (modified_values, value) in modified_values
-                        .iter_mut()
-                        .zip(values[column.index()][start..].iter())
-                    {
-                        // Multiply by p_j(\omega^i) + \delta^j \omega^i \beta
-                        *modified_values *= &(deltaomega * &*beta + &*gamma + value);
-                        deltaomega *= &omega;
-                    }
-                });
-                deltaomega *= &<C::Scalar as PrimeField>::DELTA;
-            }
-
+            let start = Instant::now();
             // The modified_values vector is a vector of products of fractions
             // of the form
             //
@@ -186,10 +285,23 @@ impl Argument {
                 permutation_product_coset,
                 permutation_product_blind,
             });
+            log::info!("    permutation::commit: set pushed took {:?}", start.elapsed());
+
+            log::info!(
+                "permutation::commit: chunk {} processed (columns={}) in {:?}",
+                chunk_idx,
+                columns.len(),
+                chunk_start.elapsed()
+            );
         }
 
         stream.synchronize().unwrap();
         stream.destroy().unwrap();
+
+        log::info!(
+            "permutation::commit: finished in {:?}",
+            commit_start.elapsed()
+        );
 
         Ok(Committed { sets })
     }

@@ -9,7 +9,14 @@ pub use halo2curves::CurveAffine;
 use icicle_runtime::{get_available_memory, memory::{DeviceSlice, DeviceVec, HostOrDeviceSlice, HostSlice}, set_default_device, set_device, stream::IcicleStream};
 use icicle_bn254::curve::{CurveCfg, G1Projective, ScalarField};
 use icicle_core::{
-    curve::Affine, msm, ntt::{ntt_inplace, NTTConfig, NTTDir}, traits::MontgomeryConvertible, vec_ops::{add_scalars, inv_scalars, mul_scalars, scalar_add, scalar_mul, scalar_sub, sub_scalars, VecOpsConfig}
+    curve::Affine,
+    msm,
+    ntt::{ntt_inplace, NTTConfig, NTTDir},
+    permutation_ops,
+    traits::MontgomeryConvertible,
+    vec_ops::{
+        add_scalars, inv_scalars, mul_scalars, scalar_add, scalar_mul, scalar_sub, sub_scalars, VecOpsConfig,
+    },
 };
 use maybe_rayon::iter::IntoParallelRefIterator;
 use maybe_rayon::iter::ParallelIterator;
@@ -261,6 +268,58 @@ pub fn icicle_invert<G: PrimeField>(coeffs: &[G], stream: &IcicleStream) -> Vec<
     let mut d_result = device_vec_from_c_scalars(coeffs, stream);
     inplace_invert(&mut d_result, stream);
     c_scalars_from_device_vec(&mut d_result, stream)
+}
+
+pub fn permutation_denominator_accumulate(
+    modified: &mut DeviceVec<ScalarField>,
+    column: &DeviceVec<ScalarField>,
+    permuted: &DeviceVec<ScalarField>,
+    beta: ScalarField,
+    gamma: ScalarField,
+    stream: &IcicleStream,
+) {
+    let mut cfg = permutation_ops::PermutationConfig::default();
+    cfg.stream_handle = stream.into();
+    cfg.is_async = false;
+    cfg.is_data_on_device = true;
+
+    permutation_ops::permutation_denominator_accumulate::<ScalarField>(
+        modified,
+        column,
+        permuted,
+        &beta,
+        &gamma,
+        column.len() as u32,
+        &cfg,
+    )
+    .unwrap();
+}
+
+pub fn permutation_numerator_accumulate(
+    modified: &mut DeviceVec<ScalarField>,
+    column: &DeviceVec<ScalarField>,
+    beta: ScalarField,
+    gamma: ScalarField,
+    delta_base: ScalarField,
+    omega: ScalarField,
+    stream: &IcicleStream,
+) {
+    let mut cfg = permutation_ops::PermutationConfig::default();
+    cfg.stream_handle = stream.into();
+    cfg.is_async = false;
+    cfg.is_data_on_device = true;
+
+    permutation_ops::permutation_numerator_accumulate::<ScalarField>(
+        modified,
+        column,
+        &beta,
+        &gamma,
+        &delta_base,
+        &omega,
+        column.len() as u32,
+        &cfg,
+    )
+    .unwrap();
 }
 
 /// icicle scalars from c scalars
