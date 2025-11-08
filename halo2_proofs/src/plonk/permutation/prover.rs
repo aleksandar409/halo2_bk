@@ -114,10 +114,11 @@ impl Argument {
             // where p_j(X) is the jth column in this permutation,
             // and i is the ith row of the column.
 
-            let mut modified_values = vec![C::Scalar::ONE; params.n() as usize];
+            let mut z_values: Vec<C::Scalar>;
             if use_gpu_denominator {
                 log::info!("    ---permutation::commit: using GPU for denominator");
-                let mut d_modified = crate::icicle::device_vec_from_c_scalars(&modified_values, &stream);
+                let ones = vec![C::Scalar::ONE; params.n() as usize];
+                let mut d_modified = crate::icicle::device_vec_from_c_scalars(&ones, &stream);
 
                 for (&column, permuted_column_values) in columns.iter().zip(permutations.iter()) {
                     let values = match column.column_type() {
@@ -181,8 +182,11 @@ impl Argument {
                     numerator_start.elapsed()
                 );
 
-                modified_values = crate::icicle::c_scalars_from_device_vec(&mut d_modified, &stream);
+                let last_z_device = crate::icicle::icicle_scalar_from_c_scalar(&last_z);
+                let mut d_z = crate::icicle::permutation_prefix_product(&d_modified, last_z_device, &stream);
+                z_values = crate::icicle::c_scalars_from_device_vec(&mut d_z, &stream);
             } else {
+                let mut modified_values = vec![C::Scalar::ONE; params.n() as usize];
                 // Iterate over each column of the permutation on CPU
                 for (&column, permuted_column_values) in columns.iter().zip(permutations.iter()) {
                     let values = match column.column_type() {
@@ -233,77 +237,41 @@ impl Argument {
                     "    permutation::commit: deltaomega iteration took {:?}",
                     start.elapsed()
                 );
+
+                let mut z = vec![last_z];
+                for row in 1..(params.n() as usize) {
+                    let mut tmp = z[row - 1];
+
+                    tmp *= &modified_values[row - 1];
+                    z.push(tmp);
+                }
+                z_values = z;
             }
             let start = Instant::now();
-            // The modified_values vector is a vector of products of fractions
-            // of the form
-            //
-            // (p_j(\omega^i) + \delta^j \omega^i \beta + \gamma) /
-            // (p_j(\omega^i) + \beta s_j(\omega^i) + \gamma)
-            //
-            // where i is the index into modified_values, for the jth column in
-            // the permutation
-
-            // Compute the evaluations of the permutation product polynomial
-            // over our domain, starting with z[0] = 1
-            let mut z = vec![last_z];
-            log::info!("        ^^^^ +++ permutation::commit: z vec created");
-            let start = Instant::now();
-            for row in 1..(params.n() as usize) {
-                let mut tmp = z[row - 1];
-
-                tmp *= &modified_values[row - 1];
-                z.push(tmp);
-            }
-            log::info!("        ^^^^ +++ permutation::commit: z vec filled in {:?}", start.elapsed());
-            let start = Instant::now();
-
-            let mut z = domain.lagrange_from_vec(z);
-            log::info!("        ^^^^ +++ permutation::commit: z vec converted to lagrange {:?}", start.elapsed());
-            let start = Instant::now();
+            // The z_values vector now contains the permutation product evaluations
+            // over the domain, starting from last_z
+            let mut z = domain.lagrange_from_vec(z_values);
             // Set blinding factors
             for z in &mut z[params.n() as usize - blinding_factors..] {
                 *z = C::Scalar::random(&mut rng);
             }
-            log::info!("        ^^^^ +++ permutation::commit: blinding factors set {:?}", start.elapsed());
-            let start = Instant::now();
             // Set new last_z
             last_z = z[params.n() as usize - (blinding_factors + 1)];
-            log::info!("        ^^^^ +++ permutation::commit: last_z set {:?}", start.elapsed());
-            let start = Instant::now();
             let blind = Blind(C::Scalar::random(&mut rng));
-            log::info!("        ^^^^ +++ permutation::commit: blind set {:?}", start.elapsed());
-            let start = Instant::now();
             let permutation_product_commitment_projective = params.commit_lagrange_with_stream(&z, blind, &stream);
-            log::info!("        ^^^^ +++ permutation::commit: commitment projective set {:?}", start.elapsed());
-            let start = Instant::now();
             let permutation_product_blind = blind;
-            log::info!("        ^^^^ +++ permutation::commit: blind set {:?}", start.elapsed());
-            let start = Instant::now();
             let z = domain.lagrange_to_coeff_stream(z, &stream);
-            log::info!("        ^^^^ +++ permutation::commit: z vec converted to coeff {:?}", start.elapsed());
-            let start = Instant::now();
             let permutation_product_poly = z.clone();
-            log::info!("        ^^^^ +++ permutation::commit: permutation_product_poly set {:?}", start.elapsed());
-            let start = Instant::now();
             let permutation_product_coset = domain.coeff_to_extended(&z, &stream);
-            log::info!("        ^^^^ +++ permutation::commit: permutation_product_coset set {:?}", start.elapsed());
-            let start = Instant::now();
             
             stream.synchronize().unwrap();
             stream.destroy().unwrap();
 
-            log::info!("        ^^^^ +++ permutation::commit: stream synchronized {:?}", start.elapsed());
-            let start = Instant::now();
             let permutation_product_commitment =
                 permutation_product_commitment_projective.to_affine();
-            log::info!("        ^^^^ +++ permutation::commit: commitment affine set {:?}", start.elapsed());
-            let start = Instant::now();
 
             // Hash the permutation product commitment
             transcript.write_point(permutation_product_commitment)?;
-            log::info!("        ^^^^ +++ permutation::commit: commitment written {:?}", start.elapsed());
-            let start = Instant::now();
             sets.push(CommittedSet {
                 permutation_product_poly,
                 permutation_product_coset,

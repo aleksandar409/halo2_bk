@@ -342,14 +342,14 @@ template cudaError_t permutation_denominator_accumulate_cuda<scalar_t>(
     cudaStream_t
 );
 
-template <typename S>
+template <typename E>
 __global__ void permutation_numerator_kernel(
-    S* modified,
-    const S* column,
-    S beta,
-    S gamma,
-    S delta_base,
-    S omega,
+    E* modified,
+    const E* column,
+    E beta,
+    E gamma,
+    E delta_base,
+    E omega,
     uint32_t len)
 {
     uint32_t idx = blockIdx.x * blockDim.x + threadIdx.x;
@@ -357,8 +357,8 @@ __global__ void permutation_numerator_kernel(
         return;
     }
 
-    S omega_power = S::one();
-    S omega_acc = omega;
+    E omega_power = E::one();
+    E omega_acc = omega;
     uint32_t exp = idx;
     while (exp > 0) {
         if (exp & 1) {
@@ -368,9 +368,29 @@ __global__ void permutation_numerator_kernel(
         exp >>= 1;
     }
 
-    S delta = delta_base * omega_power;
-    S term = delta * beta + gamma + column[idx];
+    E delta = delta_base * omega_power;
+    E term = delta * beta + gamma + column[idx];
     modified[idx] = modified[idx] * term;
+}
+
+template <typename E>
+__global__ void permutation_prefix_product_kernel(
+    const E* fractions,
+    E* output,
+    E last_z,
+    uint32_t len)
+{
+    if (len == 0) {
+        return;
+    }
+    if (blockIdx.x == 0 && threadIdx.x == 0) {
+        E acc = last_z;
+        output[0] = acc;
+        for (uint32_t i = 1; i < len; ++i) {
+            acc = acc * fractions[i - 1];
+            output[i] = acc;
+        }
+    }
 }
 
 template <typename S>
@@ -400,17 +420,59 @@ cudaError_t permutation_numerator_accumulate_cuda(
     return cudaGetLastError();
 }
 
-template cudaError_t permutation_numerator_accumulate_cuda<scalar_t>(
-    scalar_t*,
+template <typename E>
+cudaError_t permutation_numerator_accumulate_cuda(
+    E* modified,
+    const E* column,
+    E beta,
+    E gamma,
+    E delta_base,
+    E omega,
+    uint32_t len,
+    cudaStream_t stream)
+{
+    const int block_size = 256;
+    const int num_blocks = (len + block_size - 1) / block_size;
+
+    permutation_numerator_kernel<E><<<num_blocks, block_size, 0, stream>>>(
+        modified,
+        column,
+        beta,
+        gamma,
+        delta_base,
+        omega,
+        len
+    );
+
+    return cudaGetLastError();
+}
+
+template <typename E>
+cudaError_t permutation_prefix_product_cuda(
+    const E* fractions,
+    E* output,
+    E last_z,
+    uint32_t len,
+    cudaStream_t stream)
+{
+    permutation_prefix_product_kernel<E><<<1, 1, 0, stream>>>(
+        fractions,
+        output,
+        last_z,
+        len
+    );
+
+    return cudaGetLastError();
+}
+
+template cudaError_t permutation_prefix_product_cuda<scalar_t>(
     const scalar_t*,
-    scalar_t,
-    scalar_t,
-    scalar_t,
+    scalar_t*,
     scalar_t,
     uint32_t,
     cudaStream_t
 );
-
+ 
 } // namespace permutation
 
 namespace icicle {
@@ -659,6 +721,68 @@ REGISTER_PERMUTATION_DENOMINATOR_BACKEND("CUDA", permutation_denominator_accumul
   }
 
 REGISTER_PERMUTATION_NUMERATOR_BACKEND("CUDA", permutation_numerator_accumulate_cuda_backend);
+
+  template <typename S = scalar_t>
+  eIcicleError permutation_prefix_product_cuda(
+    const Device& device,
+    const S* fractions,
+    S* output,
+    uint32_t len,
+    S last_z,
+    const PermutationConfig& config)
+  {
+    cudaStream_t stream = config.stream
+        ? static_cast<cudaStream_t>(config.stream)
+        : nullptr;
+
+    cudaError_t err = permutation::permutation_prefix_product_cuda<S>(
+      fractions,
+      output,
+      last_z,
+      len,
+      stream
+    );
+
+    if (err != cudaSuccess) {
+      return eIcicleError::UNKNOWN_ERROR;
+    }
+
+    if (!config.is_async) {
+      if (stream) {
+        cudaError_t sync_err = cudaStreamSynchronize(stream);
+        if (sync_err != cudaSuccess) {
+          return eIcicleError::UNKNOWN_ERROR;
+        }
+      } else {
+        cudaError_t sync_err = cudaDeviceSynchronize();
+        if (sync_err != cudaSuccess) {
+          return eIcicleError::UNKNOWN_ERROR;
+        }
+      }
+    }
+
+    return eIcicleError::SUCCESS;
+  }
+
+  static eIcicleError permutation_prefix_product_cuda_backend(
+    const Device& device,
+    const scalar_t* fractions,
+    scalar_t* output,
+    uint32_t len,
+    scalar_t last_z,
+    const PermutationConfig& config)
+  {
+    return permutation_prefix_product_cuda<scalar_t>(
+      device,
+      fractions,
+      output,
+      len,
+      last_z,
+      config
+    );
+  }
+
+REGISTER_PERMUTATION_PREFIX_BACKEND("CUDA", permutation_prefix_product_cuda_backend);
 
 } // namespace icicle
 

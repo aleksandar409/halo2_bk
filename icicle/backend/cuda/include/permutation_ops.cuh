@@ -58,5 +58,14 @@ cudaError_t permutation_numerator_accumulate_cuda(
     cudaStream_t stream
 );
 
+template <typename S>
+cudaError_t permutation_prefix_product_cuda(
+    const S* fractions,
+    S* output,
+    S last_z,
+    uint32_t len,
+    cudaStream_t stream
+);
+
 } // namespace permutation
 

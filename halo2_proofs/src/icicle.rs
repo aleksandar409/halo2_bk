@@ -322,6 +322,30 @@ pub fn permutation_numerator_accumulate(
     .unwrap();
 }
 
+pub fn permutation_prefix_product(
+    fractions: &DeviceVec<ScalarField>,
+    last_z: ScalarField,
+    stream: &IcicleStream,
+) -> DeviceVec<ScalarField> {
+    let mut cfg = permutation_ops::PermutationConfig::default();
+    cfg.stream_handle = stream.into();
+    cfg.is_async = false;
+    cfg.is_data_on_device = true;
+
+    let mut output = DeviceVec::device_malloc_async(fractions.len(), stream).unwrap();
+
+    permutation_ops::permutation_prefix_product::<ScalarField>(
+        fractions,
+        &mut output,
+        &last_z,
+        fractions.len() as u32,
+        &cfg,
+    )
+    .unwrap();
+
+    output
+}
+
 /// icicle scalars from c scalars
 pub fn icicle_scalars_from_c_scalars<G: PrimeField>(coeffs: &[G]) -> Vec<ScalarField> {
     coeffs.par_iter().map(|coef| {
