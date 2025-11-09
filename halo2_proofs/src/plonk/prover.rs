@@ -8,7 +8,7 @@ use rustc_hash::FxHashSet as HashSet;
 use std::collections::BTreeSet;
 use std::iter;
 use std::ops::RangeTo;
-// use crate::icicle::try_load_and_set_backend_device_second;
+use icicle_runtime::stream::IcicleStream;
 
 use super::{
     circuit::{
@@ -676,28 +676,47 @@ where
             .iter()
             .map(|&(_, at)| domain.rotate_omega(*x, at))
             .collect();
-        let instance_columns: Vec<_> = meta
-            .instance_queries
-            .iter()
-            .map(|&(column, _)| column)
-            .collect();
+        let use_gpu_instance = std::env::var("USE_GPU").is_ok()
+            && crate::icicle::is_gpu_supported_field(&Scheme::Curve::Scalar::ONE);
 
-        for instance in instance.iter() {
-            let instance_evals: Vec<_> = instance_columns
-                .par_iter()
-                .zip(instance_eval_points.par_iter())
-                .map(|(&column, &point)| {
-                    eval_polynomial(&instance.instance_polys[column.index()], point)
-                })
-                .collect();
+        if use_gpu_instance {
+            let mut stream = IcicleStream::create().unwrap();
+            for instance in instance.iter() {
+                let polys: Vec<_> = meta
+                    .instance_queries
+                    .iter()
+                    .map(|&(column, _)| &instance.instance_polys[column.index()])
+                    .collect();
+                let evals = crate::icicle::eval_polynomials_on_device::<Scheme::Curve>(
+                    &polys,
+                    &instance_eval_points,
+                    &stream,
+                );
+                for eval in evals.iter() {
+                    transcript.write_scalar(*eval)?;
+                }
+            }
+            stream.synchronize().unwrap();
+            stream.destroy().unwrap();
+        } else {
+            for instance in instance.iter() {
+                let instance_evals: Vec<_> = meta
+                    .instance_queries
+                    .iter()
+                    .zip(instance_eval_points.iter())
+                    .map(|(&(column, _), &point)| {
+                        eval_polynomial(&instance.instance_polys[column.index()], point)
+                    })
+                    .collect();
 
-            for eval in instance_evals.iter() {
-                transcript.write_scalar(*eval)?;
+                for eval in instance_evals.iter() {
+                    transcript.write_scalar(*eval)?;
+                }
             }
         }
     }
     log::info!("instance evals took {:?}", start.elapsed());
-    let start = Instant::now();
+
     // Compute and hash advice evals for each circuit instance
     for advice in advice.iter() {
         // Evaluate polynomials at omega^i x

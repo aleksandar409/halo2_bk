@@ -13,6 +13,7 @@ use icicle_core::{
     msm,
     ntt::{ntt_inplace, NTTConfig, NTTDir},
     permutation_ops,
+    polynomial_eval::{self, PolyEvalBatch, PolyEvalBatchConfig},
     traits::MontgomeryConvertible,
     vec_ops::{
         add_scalars, inv_scalars, mul_scalars, scalar_add, scalar_mul, scalar_sub, sub_scalars, VecOpsConfig,
@@ -229,6 +230,61 @@ pub fn device_vec_from_poly_vec<C: CurveAffine, B>(
     device_vec
 }
 
+pub fn device_vec_from_u32(data: &[u32], stream: &IcicleStream) -> DeviceVec<u32> {
+    let mut dev = DeviceVec::<u32>::device_malloc_async(data.len(), stream).unwrap();
+    if !data.is_empty() {
+        let host = HostSlice::from_slice(data);
+        dev.copy_from_host_async(host, stream).unwrap();
+    }
+    dev
+}
+
+pub fn eval_polynomials_on_device<C: CurveAffine>(
+    polys: &[&Polynomial<C::Scalar, ExtendedLagrangeCoeff>],
+    eval_points: &[C::Scalar],
+    stream: &IcicleStream,
+) -> Vec<C::Scalar> {
+    assert_eq!(polys.len(), eval_points.len());
+    if polys.is_empty() {
+        return Vec::new();
+    }
+
+    let mut offsets = Vec::with_capacity(polys.len());
+    let mut lengths = Vec::with_capacity(polys.len());
+    let mut flat_coeffs = Vec::new();
+    let mut current_offset = 0u32;
+
+    for poly in polys {
+        let coeffs: &[C::Scalar] = poly.as_ref();
+        let len = coeffs.len() as u32;
+        offsets.push(current_offset);
+        lengths.push(len);
+        current_offset += len;
+        flat_coeffs.extend_from_slice(coeffs);
+    }
+
+    let coeffs_dev = device_vec_from_c_scalars(flat_coeffs.as_slice(), stream);
+    let offsets_dev = device_vec_from_u32(&offsets, stream);
+    let lengths_dev = device_vec_from_u32(&lengths, stream);
+    let evals_dev = device_vec_from_c_scalars(eval_points, stream);
+    let mut results_dev = DeviceVec::<ScalarField>::device_malloc_async(polys.len(), stream).unwrap();
+
+    let batch = PolyEvalBatch::new(
+        unsafe { (&coeffs_dev[..]).as_ptr() },
+        unsafe { (&offsets_dev[..]).as_ptr() },
+        unsafe { (&lengths_dev[..]).as_ptr() },
+        unsafe { (&evals_dev[..]).as_ptr() },
+        polys.len() as u32,
+        PolyEvalBatchConfig {
+            stream_handle: stream.into(),
+            is_async: true,
+        },
+    );
+
+    polynomial_eval::polynomial_eval(&batch, &mut results_dev[..]).unwrap();
+
+    c_scalars_from_device_vec(&mut results_dev, stream)
+}
 
 /// device vec from c scalars
 pub fn device_vec_from_c_scalars<G: Field>(coeffs: &[G], stream: &IcicleStream) -> DeviceVec<ScalarField> {
