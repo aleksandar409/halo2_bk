@@ -38,6 +38,7 @@ if (FIELD)
     add_library(icicle_cuda_field SHARED
         src/field/cuda_vec_ops.cu
         src/field/cuda_mont.cu
+        src/polynomial_eval.cu
         )
     if(NTT)
         target_sources(icicle_cuda_field PRIVATE
